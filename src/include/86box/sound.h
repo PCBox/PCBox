@@ -243,7 +243,6 @@ extern void        sound_reopen_output(void);
 
 extern unsigned long long src_freqs[I_MAX];
 
-extern void        givealbuffer_common(const void *buf, const uint8_t src, const int size);
 /* Hands a block to the host backend, and first to the automation socket's
    audio capture when it is built in. size counts values (2 per frame). */
 extern void        sound_give(const void *buf, const uint8_t src, const int size);
