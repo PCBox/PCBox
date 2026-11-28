@@ -1321,6 +1321,14 @@ nuked_cqm_timer_2(void *priv)
 }
 
 static void
+nuked_cqm_drv_set_clock(void *priv, const int *clock)
+{
+    nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
+
+    dev->clock = clock;
+}
+
+static void
 nuked_cqm_drv_set_do_cycles(void *priv, int8_t do_cycles)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
@@ -1427,18 +1435,40 @@ nuked_cqm_worker(void *priv)
 static int32_t *
 nuked_cqm_drv_update(void *priv)
 {
-    nuked_cqm_drv_t *dev    = (nuked_cqm_drv_t *) priv;
-    const int        target = *dev->pos_global;
+    nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
+    const int clk = (dev->clock != NULL) ? *dev->clock : music_pos_global;
 
-    /* The period is certainly under way now: a worker that slept through
-       its start may go on. */
-    __atomic_store_n(&dev->gate, 0, __ATOMIC_SEQ_CST);
-    thread_set_event((event_t *) dev->wake);
-    for (int spins = 0; __atomic_load_n(&dev->pos, __ATOMIC_ACQUIRE) < ((target > MUSICBUFLEN) ? MUSICBUFLEN : target); spins++) {
-        if (spins < 4096)
-            thread_spin_pause();
-        else
-            thread_yield(); /* on a host with fewer cores than threads */
+    if (dev->pos >= clk)
+        return dev->buffer;
+
+    CQM_GenerateStream(&dev->cqm,
+                       &dev->buffer[dev->pos * 2],
+             clk - dev->pos);
+
+    for (; dev->pos < clk; dev->pos++) {
+        dev->buffer[dev->pos * 2] /= 2;
+        dev->buffer[(dev->pos * 2) + 1] /= 2;
+    }
+
+    return dev->buffer;
+}
+
+static int32_t *
+nuked_cqm_drv_update_48k(void *priv)
+{
+    nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
+    const int clk = (dev->clock != NULL) ? *dev->clock : sound_pos_global;
+
+    if (dev->pos >= clk)
+        return dev->buffer;
+
+    CQM_GenerateStreamResampled(&dev->cqm,
+                                &dev->buffer[dev->pos * 2],
+                      clk - dev->pos);
+
+    for (; dev->pos < clk; dev->pos++) {
+        dev->buffer[dev->pos * 2] /= 2;
+        dev->buffer[(dev->pos * 2) + 1] /= 2;
     }
 
     return dev->buffer;
@@ -1613,6 +1643,7 @@ const fm_drv_t nuked_cqm_drv = {
     .update        = &nuked_cqm_drv_update,
     .reset_buffer  = &nuked_cqm_drv_reset_buffer,
     .set_do_cycles = &nuked_cqm_drv_set_do_cycles,
+    .set_clock     = &nuked_cqm_drv_set_clock,
     .priv          = NULL,
     .generate      = NULL,
 };
@@ -1623,6 +1654,7 @@ const fm_drv_t nuked_cqm_drv_48k = {
     .update        = &nuked_cqm_drv_update,
     .reset_buffer  = &nuked_cqm_drv_reset_buffer,
     .set_do_cycles = &nuked_cqm_drv_set_do_cycles,
+    .set_clock     = &nuked_cqm_drv_set_clock,
     .priv          = NULL,
     .generate      = NULL,
 };
