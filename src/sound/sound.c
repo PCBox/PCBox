@@ -511,73 +511,6 @@ sound_init(void)
 }
 
 void
-<<<<<<< HEAD
-sound_add_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
-{
-    if (sound_handlers_num >= NUM_SOUND_HANDLERS) {
-        sound_log("sound_add_handler: handler table full, dropping registration\n");
-        return;
-    }
-
-    sound_handlers[sound_handlers_num].get_buffer = get_buffer;
-    sound_handlers[sound_handlers_num].priv       = priv;
-    sound_handlers_num++;
-}
-
-void
-sound_remove_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
-{
-    for (uint8_t c = 0; c < sound_handlers_num; c++) {
-        if (sound_handlers[c].get_buffer == get_buffer
-            && sound_handlers[c].priv == priv) {
-            for (uint8_t i = c; i + 1 < sound_handlers_num; i++)
-                sound_handlers[i] = sound_handlers[i + 1];
-            sound_handlers_num--;
-            memset(&sound_handlers[sound_handlers_num], 0,
-                   sizeof(sound_handlers[sound_handlers_num]));
-            return;
-        }
-    }
-}
-
-void
-music_add_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
-{
-    if (music_handlers_num >= NUM_MUSIC_HANDLERS) {
-        sound_log("music_add_handler: handler table full, dropping registration\n");
-        return;
-    }
-
-    music_handlers[music_handlers_num].get_buffer = get_buffer;
-    music_handlers[music_handlers_num].priv       = priv;
-    music_handlers_num++;
-}
-
-void
-ym2151_add_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
-{
-    if (ym2151_handlers_num >= NUM_YM2151_HANDLERS) {
-        sound_log("ym2151_add_handler: handler table full, dropping registration\n");
-        return;
-    }
-
-    ym2151_handlers[ym2151_handlers_num].get_buffer = get_buffer;
-    ym2151_handlers[ym2151_handlers_num].priv       = priv;
-    ym2151_handlers_num++;
-}
-
-void
-wavetable_add_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
-{
-    if (wavetable_handlers_num >= NUM_WAVETABLE_HANDLERS) {
-        sound_log("wavetable_add_handler: handler table full, dropping registration\n");
-        return;
-    }
-
-    wavetable_handlers[wavetable_handlers_num].get_buffer = get_buffer;
-    wavetable_handlers[wavetable_handlers_num].priv       = priv;
-    wavetable_handlers_num++;
-=======
 al_set_midi(const int freq, const int buf_size)
 {
     midi_freq     = freq;
@@ -798,7 +731,6 @@ sound_stream_rate(const uint8_t src)
         default:
             return (int) src_freqs[src];
     }
->>>>>>> b4866fb0548910823a2f540b9d1ce0ee0d121c81
 }
 
 void
@@ -973,22 +905,7 @@ sound_poll_offset_delay(pc_timer_t *timer, uint64_t latch)
 void
 sound_in_poll(UNUSED(void *priv))
 {
-<<<<<<< HEAD
-    const uint8_t handler_count = (sound_handlers_num < NUM_SOUND_HANDLERS) ? sound_handlers_num : NUM_SOUND_HANDLERS;
-
-    timer_advance_u64(&sound_poll_timer, sound_poll_latch);
-
-    /* Read by the FM worker thread (snd_cqm_nuked.c): stored whole. */
-    __atomic_store_n(&sound_pos_global, sound_pos_global + 1, __ATOMIC_RELEASE);
-    if (sound_pos_global == sound_buf_len) {
-        memset(outbuffer, 0x00, sound_buf_len * 2 * sizeof(int32_t));
-
-        for (uint8_t c = 0; c < handler_count; c++)
-            if (sound_handlers[c].get_buffer != NULL)
-                sound_handlers[c].get_buffer(outbuffer, sound_buf_len, sound_handlers[c].priv);
-=======
     timer_advance_u64(&sound_in_poll_timer, sound_in_poll_latch * (uint64_t) sound_buf_len);
->>>>>>> b4866fb0548910823a2f540b9d1ce0ee0d121c81
 
     {
         if (sound_in_started_input) {
@@ -1080,140 +997,6 @@ sound_in_poll(UNUSED(void *priv))
                         sound_in_handlers[c].put_buffer(sound_input_buffer, (int) in_len, sound_in_handlers[c].priv);
             }
         }
-<<<<<<< HEAD
-
-        for (uint32_t c = 0; c < (uint32_t) (sound_buf_len * 2); c++) {
-            if (sound_is_float)
-                outbuffer_ex[c] = ((float) outbuffer[c]) / (float) 32768.0;
-            else {
-                if (outbuffer[c] > 32767)
-                    outbuffer[c] = 32767;
-                if (outbuffer[c] < -32768)
-                    outbuffer[c] = -32768;
-
-                outbuffer_ex_int16[c] = (int16_t) outbuffer[c];
-            }
-        }
-
-        if (sound_is_float)
-            givealbuffer(outbuffer_ex);
-        else
-            givealbuffer(outbuffer_ex_int16);
-
-        sound_pos_global = 0;
-    }
-}
-
-void
-music_poll(UNUSED(void *priv))
-{
-    const uint8_t handler_count = (music_handlers_num < NUM_MUSIC_HANDLERS) ? music_handlers_num : NUM_MUSIC_HANDLERS;
-
-    timer_advance_u64(&music_poll_timer, music_poll_latch);
-
-    __atomic_store_n(&music_pos_global, music_pos_global + 1, __ATOMIC_RELEASE);
-    if (music_pos_global == MUSICBUFLEN) {
-        memset(outbuffer_m, 0x00, MUSICBUFLEN * 2 * sizeof(int32_t));
-
-        for (uint8_t c = 0; c < handler_count; c++)
-            if (music_handlers[c].get_buffer != NULL)
-                music_handlers[c].get_buffer(outbuffer_m, MUSICBUFLEN, music_handlers[c].priv);
-
-        for (uint32_t c = 0; c < MUSICBUFLEN * 2; c++) {
-            if (sound_is_float)
-                outbuffer_m_ex[c] = ((float) outbuffer_m[c]) / (float) 32768.0;
-            else {
-                if (outbuffer_m[c] > 32767)
-                    outbuffer_m[c] = 32767;
-                if (outbuffer_m[c] < -32768)
-                    outbuffer_m[c] = -32768;
-
-                outbuffer_m_ex_int16[c] = (int16_t) outbuffer_m[c];
-            }
-        }
-
-        if (sound_is_float)
-            givealbuffer_music(outbuffer_m_ex);
-        else
-            givealbuffer_music(outbuffer_m_ex_int16);
-
-        __atomic_store_n(&music_pos_global, 0, __ATOMIC_RELEASE);
-    }
-}
-
-void
-ym2151_poll(UNUSED(void *priv))
-{
-    const uint8_t handler_count = (ym2151_handlers_num < NUM_YM2151_HANDLERS) ? ym2151_handlers_num : NUM_YM2151_HANDLERS;
-
-    timer_advance_u64(&ym2151_poll_timer, ym2151_poll_latch);
-
-    ym2151_pos_global++;
-    if (ym2151_pos_global == YM2151BUFLEN) {
-        memset(outbuffer_y, 0x00, YM2151BUFLEN * 2 * sizeof(int32_t));
-
-        for (uint8_t c = 0; c < handler_count; c++)
-            if (ym2151_handlers[c].get_buffer != NULL)
-                ym2151_handlers[c].get_buffer(outbuffer_y, YM2151BUFLEN, ym2151_handlers[c].priv);
-
-        for (uint32_t c = 0; c < YM2151BUFLEN * 2; c++) {
-            if (sound_is_float)
-                outbuffer_y_ex[c] = ((float) outbuffer_y[c]) / (float) 32768.0;
-            else {
-                if (outbuffer_y[c] > 32767)
-                    outbuffer_y[c] = 32767;
-                if (outbuffer_y[c] < -32768)
-                    outbuffer_y[c] = -32768;
-
-                outbuffer_y_ex_int16[c] = (int16_t) outbuffer_y[c];
-            }
-        }
-
-        if (sound_is_float)
-            givealbuffer_ym2151(outbuffer_y_ex);
-        else
-            givealbuffer_ym2151(outbuffer_y_ex_int16);
-
-        ym2151_pos_global = 0;
-    }
-}
-
-void
-wavetable_poll(UNUSED(void *priv))
-{
-    const uint8_t handler_count = (wavetable_handlers_num < NUM_WAVETABLE_HANDLERS) ? wavetable_handlers_num : NUM_WAVETABLE_HANDLERS;
-
-    timer_advance_u64(&wavetable_poll_timer, wavetable_poll_latch);
-
-    wavetable_pos_global++;
-    if (wavetable_pos_global == WTBUFLEN) {
-        memset(outbuffer_w, 0x00, WTBUFLEN * 2 * sizeof(int32_t));
-
-        for (uint8_t c = 0; c < handler_count; c++)
-            if (wavetable_handlers[c].get_buffer != NULL)
-                wavetable_handlers[c].get_buffer(outbuffer_w, WTBUFLEN, wavetable_handlers[c].priv);
-
-        for (uint32_t c = 0; c < WTBUFLEN * 2; c++) {
-            if (sound_is_float)
-                outbuffer_w_ex[c] = ((float) outbuffer_w[c]) / (float) 32768.0;
-            else {
-                if (outbuffer_w[c] > 32767)
-                    outbuffer_w[c] = 32767;
-                if (outbuffer_w[c] < -32768)
-                    outbuffer_w[c] = -32768;
-
-                outbuffer_w_ex_int16[c] = (int16_t) outbuffer_w[c];
-            }
-        }
-
-        if (sound_is_float)
-            givealbuffer_wt(outbuffer_w_ex);
-        else
-            givealbuffer_wt(outbuffer_w_ex_int16);
-
-        wavetable_pos_global = 0;
-=======
->>>>>>> b4866fb0548910823a2f540b9d1ce0ee0d121c81
     }
 }
 
