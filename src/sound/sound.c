@@ -385,7 +385,7 @@ sound_cd_thread(UNUSED(void *param))
             if (!cdaudioon)
                 break;
 
-            if ((cdrom[i].bus_type == CDROM_BUS_DISABLED) || (cdrom[i].bus_type == CDROM_BUS_DISCONNECTED) ||
+            if ((cdrom[i].bus_type == CDROM_BUS_DISABLED) ||
                 (cdrom[i].cd_status != CD_STATUS_PLAYING))
                 continue;
             const int ret = cdrom_audio_callback(&(cdrom[i]), cd_buffer[i],
@@ -488,7 +488,7 @@ sound_init(void)
     }
 
     for (uint8_t i = 0; i < CDROM_NUM; i++) {
-        if (cdrom[i].bus_type != CDROM_BUS_DISABLED && cdrom[i].bus_type != CDROM_BUS_DISCONNECTED)
+        if (cdrom[i].bus_type != CDROM_BUS_DISABLED)
             available_cdrom_drives++;
     }
 
@@ -511,49 +511,7 @@ sound_init(void)
 }
 
 void
-sound_give(const void *buf, const uint8_t src, const int size)
-{
-    automation_audio(src, buf, size, sound_is_float);
-    givealbuffer_common(buf, src, size);
-}
-
-/* Frames a stream has ticked since its last block: the start of its next
-   block that is already in the past. 0 for streams fed by their own threads. */
-int
-sound_pending_frames(const uint8_t src)
-{
-    switch (src) {
-        case I_NORMAL:
-            return sound_pos_global;
-        case I_MUSIC:
-            return music_pos_global;
-        case I_YM2151:
-            return ym2151_pos_global;
-        case I_WT:
-            return wavetable_pos_global;
-        default:
-            return 0;
-    }
-}
-
-/* The sample rate a stream is generated at. */
-int
-sound_stream_rate(const uint8_t src)
-{
-    switch (src) {
-        case I_NORMAL:
-        case I_FDD:
-        case I_HDD:
-            return sound_sample_rate;
-        case I_MIDI:
-            return src_freqs[I_MIDI] ? (int) src_freqs[I_MIDI] : midi_freq;
-        default:
-            return (int) src_freqs[src];
-    }
-}
-
-void
-sound_add_handler(void (*get_buffer)(int32_t *buffer, uint16_t len, void *priv), void *priv)
+al_set_midi(const int freq, const int buf_size)
 {
     midi_freq     = freq;
     midi_buf_size = buf_size;
@@ -1139,7 +1097,7 @@ sound_cd_thread_reset(void)
     for (uint8_t i = 0; i < CDROM_NUM; i++) {
         cdrom_stop(&(cdrom[i]));
 
-        if (cdrom[i].bus_type != CDROM_BUS_DISABLED && cdrom[i].bus_type != CDROM_BUS_DISCONNECTED)
+        if (cdrom[i].bus_type != CDROM_BUS_DISABLED)
             available_cdrom_drives++;
     }
 
