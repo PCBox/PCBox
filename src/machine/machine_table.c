@@ -229,6 +229,7 @@ static const machine_slot_t machine_bus_optiplex_riser[] = {
 
 const machine_t machines[] = {
     // clang-format off
+    // TO CONTRIBUTORS: New machine additions should be sorted alphabetically.
     /* 8088 Machines */
     {
         .name              = "[8088] IBM PC (1981)",

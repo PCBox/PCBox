@@ -1854,7 +1854,7 @@ load_storage_controllers(void)
         ini_section_delete_var(cat, "cassette_ui_writeprot");
     }
 
-    for (int c = 0; c < 2; c++) {
+    for (int c = 0; c < CART_NUM; c++) {
         sprintf(temp, "cartridge_%02i_fn", c + 1);
         p = ini_section_get_string(cat, temp, "");
 
@@ -4800,7 +4800,7 @@ save_storage_controllers(void)
 
     ini_section_delete_var(cat, "cassette_writeprot");
 
-    for (c = 0; c < 2; c++) {
+    for (c = 0; c < CART_NUM; c++) {
         sprintf(temp, "cartridge_%02i_fn", c + 1);
 
         if (strlen(cart_fns[c]) == 0)
