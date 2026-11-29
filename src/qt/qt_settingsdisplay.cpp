@@ -91,6 +91,7 @@ SettingsDisplay::SettingsDisplay(QWidget *parent)
     ui->checkBoxContrast->setChecked(vid_cga_contrast);
 
     ui->checkBoxInverted->setChecked(invert_display);
+    ui->checkBoxNoDoubling->setChecked(disable_doubling);
 
     ui->radioButtonDefault->setChecked(monitor_edid == 0);
     ui->radioButtonCustom->setChecked(monitor_edid == 1);
@@ -149,6 +150,7 @@ SettingsDisplay::changed()
     soft_changed |= (vid_cga_contrast               != (ui->checkBoxContrast->isChecked() ? 1 : 0));
 
     soft_changed |= (invert_display                 != (ui->checkBoxInverted->isChecked() ? 1 : 0));
+    soft_changed |= (disable_doubling               != (ui->checkBoxNoDoubling->isChecked() ? 1 : 0));
 
     return has_changed ? (SETTINGS_CHANGED | SETTINGS_REQUIRE_HARD_RESET) :
                          (soft_changed ? SETTINGS_CHANGED : 0);
@@ -166,6 +168,7 @@ SettingsDisplay::save(int soft)
     vid_cga_contrast = ui->checkBoxContrast->isChecked() ? 1 : 0;
 
     invert_display = ui->checkBoxInverted->isChecked() ? 1 : 0;
+    disable_doubling = ui->checkBoxNoDoubling->isChecked() ? 1 : 0;
 
     if (soft)
         goto end;
