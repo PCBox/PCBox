@@ -47,13 +47,27 @@
 #include <86box/vid_svga_render.h>
 #include <86box/vid_s3_savage.h>
 
-#define ROM_SAVAGE4 "roms/video/s3savage/savage4.rom"
+#define ROM_SAVAGE4           "roms/video/s3savage/savage4.rom"
+#define ROM_STEALTHIII_S540   "roms/video/s3savage/stealthiii.rom"
 
-/* Status word idle bits, the union of what the drivers poll for with the
-   FIFO count (bits 20:0) zero: bit 27 (S3 Windows 3.x driver, MM48C00),
-   bits 26/24/23/22 (S3 Windows NT driver), bits 23/21 (X.Org and Linux,
-   MM48C60) and bit 19 (Savage3D-style idle). */
-#define SAVAGE_IDLE_STATUS 0x0de80000
+/* Board variants */
+enum {
+    SAVAGE4_GENERIC = 0,
+    SAVAGE4_STEALTHIII_S540
+};
+
+/* Status word idle values, with the FIFO count (bits 20:0) zero.
+   MM48C00 (STATUS_WORD0): the union of what the drivers poll for: bit 27
+   (S3 Windows 3.x driver), bits 26/24/23/22/21 (S3 Windows NT 4/2000
+   drivers) and bits 23/21 (X.Org and Linux).
+   MM48C60 (ALT_STATUS_WORD0): the same without bit 27, which the S3 Windows
+   2000 driver reads as busy there (DirectDraw GetFlipStatus/GetBltStatus
+   return DDERR_WASSTILLDRAWING while it is set).
+   Bit 19 (the Savage3D idle bit) must stay clear in both: on the Savage4 it
+   is part of the FIFO count, and the Windows 2000 driver hangs at startup
+   waiting for (ALT_STATUS_WORD0 & 05FFFFFFh) == 05E00000h. */
+#define SAVAGE_IDLE_STATUS     0x0de00000
+#define SAVAGE_ALT_IDLE_STATUS 0x05e00000
 
 #ifdef ENABLE_S3_SAVAGE_LOG
 int s3_savage_do_log = ENABLE_S3_SAVAGE_LOG;
@@ -195,6 +209,29 @@ s3_savage_update_bank(savage_t *dev)
 }
 
 /* ------------------------------------------------------------------ */
+/* Power management                                                    */
+/* ------------------------------------------------------------------ */
+
+/* DPMS: SR0D bits 4/6 turn the sync signals off (X.Org, the BIOS), CR56
+   bits 1/2 do the same through the CRTC. Entering DPMS blanks the monitor's
+   buffer (svga_recalctimings()); leaving it has to redraw every line, not
+   just the lines whose video memory changed in the meantime, or the screen
+   comes back black with only freshly drawn areas (the cursor's rows,
+   repainted windows) showing. */
+static void
+s3_savage_update_dpms(savage_t *dev)
+{
+    svga_t *svga = &dev->svga;
+    int     dpms = (svga->seqregs[0x0d] & 0x50) || (svga->crtc[0x56] & 0x06);
+
+    if (dpms == svga->dpms)
+        return;
+    svga->dpms       = dpms;
+    svga->fullchange = changeframecount;
+    svga_recalctimings(svga);
+}
+
+/* ------------------------------------------------------------------ */
 /* I/O ports                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -227,8 +264,7 @@ s3_savage_out(uint16_t addr, uint8_t val, void *priv)
                 s3_savage_log("Savage4: SR%02X = %02X (%04X:%04X)\n", svga->seqaddr, val, CS, cpu_state.pc);
                 switch (svga->seqaddr) {
                     case 0x0d:
-                        svga->dpms = (svga->seqregs[0x0d] & 0x50) || (svga->crtc[0x56] & 0x06);
-                        svga_recalctimings(svga);
+                        s3_savage_update_dpms(dev);
                         break;
                     case 0x10 ... 0x13:
                     case 0x15:
@@ -343,8 +379,7 @@ s3_savage_out(uint16_t addr, uint8_t val, void *priv)
                     break;
 
                 case 0x56:
-                    svga->dpms = (svga->seqregs[0x0d] & 0x50) || (svga->crtc[0x56] & 0x06);
-                    old        = ~val;
+                    s3_savage_update_dpms(dev);
                     break;
 
                 case 0x5c:
@@ -508,18 +543,17 @@ s3_savage_in(uint16_t addr, void *priv)
 /* Timings                                                             */
 /* ------------------------------------------------------------------ */
 
-/* Tiled scanout for the primary stream (MM81C8 bits 31:30 = 10b 16 bpp
-   tiles, 11b 32 bpp tiles): 2 KB tiles of 128 bytes x 16 lines, in the
-   same layout as the graphics engines and the tiled apertures. */
+/* Tiled scanout: 2 KB tiles of 128 bytes x 16 lines, in the same layout as
+   the graphics engines and the tiled apertures. The layout comes from
+   s3_savage_display_tiling(). */
 static void
 s3_savage_render_tiled(svga_t *svga)
 {
-    savage_t *dev    = (savage_t *) svga->priv;
-    int       bpb    = (dev->streams.pri_stride & 0x40000000) ? 4 : 2;
-    uint32_t  stride = dev->streams.pri_stride & 0x1fff;
-    int       tiles  = stride >> 7;
-    int       y      = svga->displine;
-    uint32_t  base   = svga->memaddr_latch << 2;
+    savage_t *dev   = (savage_t *) svga->priv;
+    int       bpb   = dev->disp_tile_bpb;
+    uint32_t  tiles = dev->disp_tile_width;
+    int       y     = svga->displine;
+    uint32_t  base  = svga->memaddr_latch << 2;
     uint32_t *p;
 
     if (((svga->displine + svga->y_add) < 0) || (svga->monitor->target_buffer == NULL) ||
@@ -540,7 +574,59 @@ s3_savage_render_tiled(svga_t *svga)
         else {
             uint16_t c = *(uint16_t *) &svga->vram[a & ~1];
 
-            p[x] = (svga->bpp == 15) ? video_15to32[c & 0x7fff] : video_16to32[c];
+            p[x] = svga_lookup_lut_ram(svga, (svga->bpp == 15) ? video_15to32[c & 0x7fff] : video_16to32[c]);
+        }
+    }
+}
+
+/* Whether the primary stream (CR69 bit 7) scans out a tiled surface, and its
+   layout. Two ways to say so:
+   - MM81C8 bits 31:30 = 10b (16 bpp tiles) or 11b (32 bpp tiles), the
+     stride in bits 12:0 (S3's Windows 9x driver; X.Org on the MX);
+   - a tiled surface register (MM48C40-MM48C50: bits 31:30 depth, 25:20
+     width in tiles, 12:0 base in 8 KB units) of the display depth that
+     covers the display start. The Windows 2000 drivers (S3's 5.12.01.8011
+     and the one in Windows 2000) only set tiled surface 0 and leave
+     MM81C0-MM81C8 at zero; the Windows 9x driver sets both, with the same
+     width and depth. */
+static void
+s3_savage_display_tiling(savage_t *dev)
+{
+    svga_t  *svga  = &dev->svga;
+    uint32_t start = (svga->memaddr_latch << 2) & dev->vram_mask;
+    uint32_t best  = 0;
+    int      bpb   = 0;
+
+    dev->disp_tile_bpb   = 0;
+    dev->disp_tile_width = 0;
+
+    if (!(svga->crtc[0x69] & 0x80) || svga->lowres)
+        return;
+
+    if (dev->streams.pri_stride & 0x80000000) {
+        dev->disp_tile_bpb   = (dev->streams.pri_stride & 0x40000000) ? 4 : 2;
+        dev->disp_tile_width = (dev->streams.pri_stride & 0x1fff) >> 7;
+        return;
+    }
+
+    if ((svga->bpp == 15) || (svga->bpp == 16))
+        bpb = 2;
+    else if (svga->bpp == 32)
+        bpb = 4;
+    else
+        return;
+
+    for (int i = 0; i < 5; i++) {
+        uint32_t reg   = dev->tiled_surf[i];
+        uint32_t base  = (reg & 0xfffff) << 5;
+        uint32_t width = (reg >> 20) & 0x3f;
+
+        if (((reg >> 30) != ((bpb == 2) ? 2 : 3)) || !width || (base > start))
+            continue;
+        if (!dev->disp_tile_bpb || (base >= best)) {
+            best                 = base;
+            dev->disp_tile_bpb   = bpb;
+            dev->disp_tile_width = width;
         }
     }
 }
@@ -557,13 +643,31 @@ s3_savage_recalctimings(svga_t *svga)
     svga->hdisp = svga->hdisp_old;
 
     svga_set_ramdac_type(svga, (svga->seqregs[0x1b] & 0x10) ? RAMDAC_8BIT : RAMDAC_6BIT);
+    /* SR1B bit 3: pass 15/16/24/32 bpp pixels through the palette RAM, one
+       entry per colour component (the gamma correction LUT), as on the
+       Trio3D/2X. */
+    svga->lut_map = !!(svga->seqregs[0x1b] & 0x08);
 
-    if (!svga->scrblank) {
-        if (svga->crtc[0x43] & 0x80)
-            svga->dots_per_clock = ((svga->seqregs[1] & 1) ? 16 : 18);
-        if ((svga->crtc[0x33] & 0x20) || ((svga->crtc[0x67] & 0x0c) == 0x0c))
+    /* The character clock does not change while the screen is blanked
+       (SR01 bit 5, which drivers and the BIOS set around DPMS changes and
+       mode sets) or the CRTC is in sync reset. The VGA core leaves it at 1
+       then, which would shrink the display width to the character count
+       and resize the screen to a sliver (128 pixels at 1024x768) until the
+       screen is turned back on. Use the clock the core picks with the
+       screen on. */
+    if (svga->scrblank || !(svga->crtc[0x17] & 0x80)) {
+        if (!(svga->gdcreg[6] & 1) && !(svga->attrregs[0x10] & 1)) {
+            if (svga->seqregs[1] & 8)
+                svga->dots_per_clock = (svga->seqregs[1] & 1) ? 16 : 18;
+            else
+                svga->dots_per_clock = (svga->seqregs[1] & 1) ? 8 : 9;
+        } else
             svga->dots_per_clock = (svga->seqregs[1] & 8) ? 16 : 8;
     }
+    if (svga->crtc[0x43] & 0x80)
+        svga->dots_per_clock = ((svga->seqregs[1] & 1) ? 16 : 18);
+    if ((svga->crtc[0x33] & 0x20) || ((svga->crtc[0x67] & 0x0c) == 0x0c))
+        svga->dots_per_clock = (svga->seqregs[1] & 8) ? 16 : 8;
 
     svga->htotal = svga->crtc[0] + ((svga->crtc[0x5d] & 0x01) ? 0x100 : 0);
     svga->htotal += 5;
@@ -693,7 +797,8 @@ s3_savage_recalctimings(svga_t *svga)
 
     svga->vram_display_mask = dev->vram_mask;
 
-    if ((svga->crtc[0x69] & 0x80) && (dev->streams.pri_stride & 0x80000000) && !svga->lowres)
+    s3_savage_display_tiling(dev);
+    if (dev->disp_tile_bpb)
         svga->render = s3_savage_render_tiled;
 
     if (svga->bpp > 8 && !svga->lowres)
@@ -705,6 +810,12 @@ s3_savage_recalctimings(svga_t *svga)
         svga->render = svga_render_2bpp_s3_lowres;
     else if (svga->render == svga_render_2bpp_highres)
         svga->render = svga_render_2bpp_s3_highres;
+
+    /* Screen off (SR01 bit 5) or CRTC sync reset (CR17 bit 7 clear): keep
+       the blank renderer the VGA core chose instead of scanning out video
+       memory with the extended renderers above. */
+    if (svga->scrblank || !(svga->crtc[0x17] & 0x80))
+        svga->render = svga_render_blank;
 
     s3_savage_overlay_recalc(dev);
 }
@@ -899,10 +1010,13 @@ s3_savage_mmio_readl_reg(savage_t *dev, uint32_t addr)
             return dev->misc_timeout;
 
         case 0x8504:
-            s3_savage_engine_sync(dev);
-            /* Low byte: interrupt status; bit 13: engine idle. */
-            ret = dev->subsys_stat | 0x3000 | (dev->subsys_cntl << 16);
-            return ret;
+            /* Low byte: interrupt status; bit 13: engine idle.
+               The status registers no longer wait for queued 3D work:
+               drivers poll them in loops, and draining the render thread on
+               every read stalled the emulated CPU instead of letting the two
+               run side by side. Everything that touches video memory (the
+               apertures, 2D commands, event tags) still waits for it. */
+            return dev->subsys_stat | 0x3000 | (dev->subsys_cntl << 16);
         case 0x850c:
             return dev->advfunc_cntl;
 
@@ -913,10 +1027,8 @@ s3_savage_mmio_readl_reg(savage_t *dev, uint32_t addr)
             return s3_savage_serial_read(dev);
 
         case 0x48c00: /* STATUS_WORD0: bit 27 = Savage4 engine idle */
-            s3_savage_engine_sync(dev);
             return (dev->leg.busy || s3_savage_engine_busy(dev)) ? 0x00000001 : SAVAGE_IDLE_STATUS;
-        case 0x48c04: /* STATUS_WORD1: event tags */
-            s3_savage_engine_sync(dev);
+        case 0x48c04: /* STATUS_WORD1: event tags (set in command order) */
             return s3_savage_status_word1(dev);
         case 0x48c0c:
             return dev->shadow_status;
@@ -929,8 +1041,7 @@ s3_savage_mmio_readl_reg(savage_t *dev, uint32_t addr)
         case 0x48c40 ... 0x48c53:
             return dev->tiled_surf[(addr - 0x48c40) >> 2];
         case 0x48c60: /* ALT_STATUS_WORD0: idle, FIFO empty */
-            s3_savage_engine_sync(dev);
-            return (dev->leg.busy || s3_savage_engine_busy(dev)) ? 0x00000001 : SAVAGE_IDLE_STATUS;
+            return (dev->leg.busy || s3_savage_engine_busy(dev)) ? 0x00000001 : SAVAGE_ALT_IDLE_STATUS;
         case 0x48c64:
             return s3_savage_status_word1(dev);
 
@@ -1034,7 +1145,12 @@ s3_savage_mmio_writel_reg(savage_t *dev, uint32_t addr, uint32_t val)
             dev->bci_ctrl = val;
             break;
         case 0x48c40 ... 0x48c53:
-            dev->tiled_surf[(addr - 0x48c40) >> 2] = val;
+            if (dev->tiled_surf[(addr - 0x48c40) >> 2] != val) {
+                dev->tiled_surf[(addr - 0x48c40) >> 2] = val;
+                /* The display may scan out a tiled surface. */
+                dev->svga.fullchange = changeframecount;
+                svga_recalctimings(&dev->svga);
+            }
             break;
 
         default:
@@ -1232,6 +1348,7 @@ s3_savage_hwcursor_draw(svga_t *svga, int displine)
     int       offset = svga->hwcursor_latch.x - svga->hwcursor_latch.xoff;
     uint32_t  fg     = s3_savage_cursor_color(dev, dev->hwc_fg_col, dev->hwc_fg_n);
     uint32_t  bg     = s3_savage_cursor_color(dev, dev->hwc_bg_col, dev->hwc_bg_n);
+    uint32_t *p      = svga->monitor->target_buffer->line[displine]; /* this card's monitor */
     uint16_t  dat[2];
 
     if (svga->interlace && svga->hwcursor_oddeven)
@@ -1248,13 +1365,13 @@ s3_savage_hwcursor_draw(svga_t *svga, int displine)
                 if (svga->crtc[0x55] & 0x10) {
                     /* X11 */
                     if (dat[0] & 0x8000)
-                        buffer32->line[displine][offset + svga->x_add] = (dat[1] & 0x8000) ? fg : bg;
+                        p[offset + svga->x_add] = (dat[1] & 0x8000) ? fg : bg;
                 } else {
                     /* Windows */
                     if (!(dat[0] & 0x8000))
-                        buffer32->line[displine][offset + svga->x_add] = (dat[1] & 0x8000) ? fg : bg;
+                        p[offset + svga->x_add] = (dat[1] & 0x8000) ? fg : bg;
                     else if (dat[1] & 0x8000)
-                        buffer32->line[displine][offset + svga->x_add] ^= 0xffffff;
+                        p[offset + svga->x_add] ^= 0xffffff;
                 }
             }
             offset++;
@@ -1529,6 +1646,9 @@ s3_savage_init(const device_t *info)
 {
     savage_t *dev = (savage_t *) calloc(1, sizeof(savage_t));
 
+    const char *bios_fn;
+    int         variant = device_get_bios_local(info, device_get_config_bios("bios"));
+
     dev->memory_size = device_get_config_int("memory");
     dev->is_agp      = !!(info->flags & DEVICE_AGP);
     dev->id_high     = 0x8a;
@@ -1536,7 +1656,17 @@ s3_savage_init(const device_t *info)
     dev->revision    = 0x02;
     dev->vram_mask   = (dev->memory_size << 20) - 1;
 
-    rom_init(&dev->bios_rom, ROM_SAVAGE4, 0xc0000, 0x10000, 0xffff, 0, MEM_MAPPING_EXTERNAL);
+    switch (variant) {
+        default:
+        case SAVAGE4_GENERIC:
+            bios_fn = ROM_SAVAGE4;
+            break;
+        case SAVAGE4_STEALTHIII_S540:
+            bios_fn = ROM_STEALTHIII_S540;
+            break;
+    }
+
+    rom_init(&dev->bios_rom, bios_fn, 0xc0000, 0x10000, 0xffff, 0, MEM_MAPPING_EXTERNAL);
     mem_mapping_disable(&dev->bios_rom.mapping);
 
     svga_init(info, &dev->svga, dev, dev->memory_size << 20,
@@ -1614,12 +1744,6 @@ s3_savage_close(void *priv)
     free(dev);
 }
 
-static int
-s3_savage4_available(void)
-{
-    return rom_present(ROM_SAVAGE4);
-}
-
 static void
 s3_savage_speed_changed(void *priv)
 {
@@ -1638,6 +1762,37 @@ s3_savage_force_redraw(void *priv)
 
 static const device_config_t s3_savage4_config[] = {
     // clang-format off
+    {
+        .name           = "bios",
+        .description    = "Variant",
+        .type           = CONFIG_BIOS,
+        .default_string = "savage4",
+        .default_int    = 0,
+        .file_filter    = NULL,
+        .spinner        = { 0 },
+        .selection      = { { 0 } },
+        .bios           = {
+            {
+                .name          = "Generic",
+                .internal_name = "savage4",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = SAVAGE4_GENERIC,
+                .size          = 65536,
+                .files         = { ROM_SAVAGE4, "" }
+            },
+            {
+                .name          = "Diamond Stealth III S540",
+                .internal_name = "stealthiii_s540",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = SAVAGE4_STEALTHIII_S540,
+                .size          = 65536,
+                .files         = { ROM_STEALTHIII_S540, "" }
+            },
+            { .files_no = 0 }
+        },
+    },
     {
         .name           = "memory",
         .description    = "Memory size",
@@ -1666,7 +1821,7 @@ const device_t s3_savage4_pci_device = {
     .init          = s3_savage_init,
     .close         = s3_savage_close,
     .reset         = s3_savage_reset,
-    .available     = s3_savage4_available,
+    .available     = NULL,
     .speed_changed = s3_savage_speed_changed,
     .force_redraw  = s3_savage_force_redraw,
     .config        = s3_savage4_config
@@ -1680,7 +1835,7 @@ const device_t s3_savage4_agp_device = {
     .init          = s3_savage_init,
     .close         = s3_savage_close,
     .reset         = s3_savage_reset,
-    .available     = s3_savage4_available,
+    .available     = NULL,
     .speed_changed = s3_savage_speed_changed,
     .force_redraw  = s3_savage_force_redraw,
     .config        = s3_savage4_config

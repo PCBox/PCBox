@@ -96,8 +96,8 @@
 
 /* 640KB (2DD) interface control register, written at CCh. */
 #define PC98_FDC_640_RST  0x80u
-#define PC98_FDC_640_EAI1 0x40u /* EAI1:EAI0 = 10 enables attention interrupts */
-#define PC98_FDC_640_EAI0 0x20u
+#define PC98_FDC_640_FRY  0x40u /* force READY, latched only while AIE is set */
+#define PC98_FDC_640_AIE  0x20u /* attention interrupt enable: FRY write enable */
 #define PC98_FDC_640_DMAE 0x10u /* 0: DMA inhibited */
 #define PC98_FDC_640_MTON 0x08u /* motor control */
 #define PC98_FDC_640_TMSK 0x04u /* motor timer interrupt mask */
@@ -121,6 +121,12 @@
 #define PC98_FDC_MODE_PE   0x01u /* I/O port switch: 0 = 640KB, 1 = 1MB */
 
 #define PC98_VX_DSW3_DEFAULT 0x7eu
+
+enum {
+    PC98_FLOPPY_DENSITY_AUTO = 0,
+    PC98_FLOPPY_DENSITY_HD,
+    PC98_FLOPPY_DENSITY_DD
+};
 
 /* 86Box CPU core: 80286 software reset that leaves RAM and devices alone. */
 extern void softresetx86(void);
@@ -281,6 +287,7 @@ typedef struct pc98_mb_t {
     uint8_t dma_access_ctrl;
     uint8_t fdc_ctrl_1mb;
     uint8_t fdc_ctrl_640;
+    uint8_t fry_640; /* 640KB interface FRY latch */
     uint8_t fdc_mode;
     uint8_t motor_1mb;
     uint8_t motor_640;
@@ -322,6 +329,9 @@ typedef struct pc98_mb_t {
     uint8_t    cmd_res_i[2];
     pc_timer_t seek_irq_timer[2];
 
+    uint8_t    ready_seen; /* READY per unit at the last poll */
+    pc_timer_t ready_poll_timer;
+
     /* SEEK and RECALIBRATE are completed by the PC-98 board wrapper rather
      * than by the generic 86Box FDC.  The generic core has only one pending
      * seek interrupt slot; real uPD765 hardware can have one seek outstanding
@@ -343,6 +353,7 @@ typedef struct pc98_mb_t {
     uint8_t    fdc_3mode_dev_sel;
     uint8_t    fdc_3mode_144[2];
     uint8_t    dsw3;
+    uint8_t    floppy_startup_density;
     uint8_t    nmi_ff;
     uint8_t    rtc_ctrl;
     pc98_rtc_t rtc;
@@ -1684,6 +1695,59 @@ pc98_seek_irq_1mb_tick(void *priv)
         picint(1u << 11);
 }
 
+/* The uPD765 interrupts with ST0 IC=11 when a drive's READY changes (data
+ * sheet, Table 5). PC-98 has no disk change line, so this is how the disk
+ * BIOS sees a swap. FRY forces RDY, hiding changes. On the 640KB interface
+ * FRY is a latch that CCh loads only when AIE is also set (Technical Data
+ * Book, Hardware, pp. 208 and 218). */
+static uint8_t
+pc98_fdc_ready_lines(const pc98_mb_t *d)
+{
+    uint8_t ready = 0u;
+
+    for (unsigned unit = 0; unit < 4u; unit++) {
+        if (fdd_is_ready(d->fdc->fdd[unit]))
+            ready |= (uint8_t) (1u << unit);
+    }
+    return ready;
+}
+
+static void
+pc98_fdc_ready_poll(void *priv)
+{
+    pc98_mb_t *d = (pc98_mb_t *) priv;
+
+    timer_advance_u64(&d->ready_poll_timer, 1000ULL * TIMER_USEC);
+
+    if (!d->fdc)
+        return;
+
+    const uint8_t ready = pc98_fdc_ready_lines(d);
+
+    const unsigned bank    = pc98_fdc_selected_bank(d);
+    const int      enabled = bank ? !(d->fdc_ctrl_1mb & PC98_FDC_1MB_RDY) : !d->fry_640;
+
+    if (!(d->fdc->dor & 0x04u) || !enabled) {
+        d->ready_seen         = ready;
+        d->fdc->ready_dropped = 0u;
+        return;
+    }
+
+    /* Changes during a command are reported once the controller is idle. */
+    if (d->fdc_in_params || d->wrapper_seek_need || d->fdc_route_lock || d->cmd_res_n[bank] || (d->fdc->stat & 0x10u))
+        return;
+
+    /* A host swap ejects and inserts while paused, so READY may look
+     * unchanged; the removal hook records the drop. */
+    const uint8_t changed = (ready ^ d->ready_seen) | (d->fdc->ready_dropped & d->ready_seen);
+    for (unsigned unit = 0; unit < 4u; unit++) {
+        if (changed & (1u << unit))
+            pc98_fdc_queue_sis(d, bank, (uint8_t) (0xc0u | unit), (uint8_t) d->fdc->pcn[unit]);
+    }
+    d->ready_seen         = ready;
+    d->fdc->ready_dropped = 0u;
+}
+
 static void
 pc98_fdc_complete_seek(pc98_mb_t *d, unsigned bank)
 {
@@ -2125,6 +2189,8 @@ pc98_fdc_ctrl_write(pc98_mb_t *d, uint16_t port, uint8_t val)
     const int port_640 = (port == 0xccu);
     uint8_t  *slot     = port_640 ? &d->fdc_ctrl_640 : &d->fdc_ctrl_1mb;
     *slot              = val;
+    if (port_640 && (val & PC98_FDC_640_AIE))
+        d->fry_640 = !!(val & PC98_FDC_640_FRY);
     pc98_fdc_apply_ctrl(d, val, port_640);
 }
 
@@ -2733,14 +2799,21 @@ pc98_mb_reset(void *priv)
     /* RESET is deasserted and the BEh mode latch starts at 00h
      * (NEC PC-9800 Hardware Technical Databook, p. 217). */
     d->fdc_ctrl_1mb = d->fdc_ctrl_640 = 0;
+    /* The 640KB interface starts with attention interrupts off (Technical
+     * Data Book, BIOS, p. 274), so the FRY latch starts set. */
+    d->fry_640 = 1;
     /* Motors stay down until the firmware asks: see pc98_fdc_motor_update(). */
     d->motor_1mb = d->motor_640 = d->motor_on = 0;
     d->dmae_640                               = 1;
     pc98_fdc_forget_results(d);
-    /* In automatic mode, the VX firmware uses SW3-2 as its startup
-     * preference. Use 640KB when the configured internal drives are DD-only. */
-    if (d->model == PC98_MODEL_VX && d->fdc && !(d->dsw3 & 1u))
-        d->dsw3 = (d->dsw3 & ~2u) | (pc98_fdc_prefers_1mb(d->fdc) << 1);
+    /* SW3-2 selects the fixed bank or the firmware's startup density.
+     * The automatic preference follows the configured internal drives. */
+    if (d->model == PC98_MODEL_VX && d->fdc) {
+        const int density = d->floppy_startup_density;
+        const int one_mb  = density == PC98_FLOPPY_DENSITY_HD ||
+                            (density != PC98_FLOPPY_DENSITY_DD && pc98_fdc_prefers_1mb(d->fdc));
+        d->dsw3 = (d->dsw3 & ~2u) | (one_mb << 1);
+    }
     d->fdc_mode          = 0;
     d->fdc_3mode_dev_sel = 2;
     d->fdc_3mode_144[0]  = 0;
@@ -2817,6 +2890,7 @@ pc98_mb_close(void *priv)
     keyboard_set_input_handler(NULL, NULL);
     timer_disable(&d->seek_irq_timer[0]);
     timer_disable(&d->seek_irq_timer[1]);
+    timer_disable(&d->ready_poll_timer);
     timer_disable(&d->mouse_timer);
     timer_disable(&d->kbd_timer);
     if (mouse_type == MOUSE_TYPE_INTERNAL)
@@ -2851,6 +2925,8 @@ pc98_mb_init(const device_t *info)
 
     timer_add(&d->seek_irq_timer[0], pc98_seek_irq_640_tick, d, 0);
     timer_add(&d->seek_irq_timer[1], pc98_seek_irq_1mb_tick, d, 0);
+    timer_add(&d->ready_poll_timer, pc98_fdc_ready_poll, d, 0);
+    timer_set_delay_u64(&d->ready_poll_timer, 1000ULL * TIMER_USEC);
     timer_add(&d->mouse_timer, pc98_mouse_tick, d, 0);
     timer_add(&d->kbd_timer, pc98_kbd_tick, d, 0);
     timer_set_delay_u64(&d->kbd_timer, (uint64_t) (PC98_KBD_BYTE_US * TIMER_USEC));
@@ -2877,13 +2953,20 @@ pc98_mb_init(const device_t *info)
      * local display path.  SW1 bit 0 selects the normal PC-98 24 kHz display. */
     d->dsw1 = 0x01;
     d->dsw2 = 0xe3;
+    if (d->model == PC98_MODEL_VX && machine_get_config_int("gdc_clock_fast"))
+        d->dsw2 &= ~0x80u;
     if (d->video)
         d->video->graph_clock_fast = !(d->dsw2 & 0x80u);
     /* The VX ships with SW3-1 and SW3-2 OFF. BEh D2 reads 0 for automatic
      * switching and D3 reads 1 for the 1MB startup preference. */
     d->dsw3 = PC98_VX_DSW3_DEFAULT;
-    if (d->model == PC98_MODEL_BX4)
+    if (d->model == PC98_MODEL_VX) {
+        if (machine_get_config_int("floppy_fixed_ports"))
+            d->dsw3 |= 1u;
+        d->floppy_startup_density = machine_get_config_int("floppy_startup_density");
+    } else if (d->model == PC98_MODEL_BX4) {
         pc98_sdip_load(d);
+    }
 
     ppi_ctx_sys.mb      = d;
     ppi_ctx_sys.which   = 0;
@@ -2921,10 +3004,44 @@ pc98_mb_init(const device_t *info)
 }
 
 static const device_config_t pc9801vx_config[] = {
+    { .name        = "floppy_fixed_ports",
+      .description = "Floppy port switching (SW3-1)",
+      .type        = CONFIG_SELECTION,
+      .default_int = 0,
+      .selection   = {
+          { .description = "Automatic port exchange", .value = 0 },
+          { .description = "Fixed port range", .value = 1 },
+          { .description = "" } } },
+    { .name        = "floppy_startup_density",
+      .description = "Floppy density preference (SW3-2)",
+      .type        = CONFIG_SELECTION,
+      .default_int = PC98_FLOPPY_DENSITY_AUTO,
+      .selection   = {
+          { .description = "From configured drives", .value = PC98_FLOPPY_DENSITY_AUTO },
+          { .description = "1 MB (2HD)", .value = PC98_FLOPPY_DENSITY_HD },
+          { .description = "640 KB (2DD)", .value = PC98_FLOPPY_DENSITY_DD },
+          { .description = "" } } },
+    { .name        = "",
+      .description = "Compatibility",
+      .type        = CONFIG_ADVANCED },
+    { .name        = "continuous_vrtc",
+      .description = "Raise IRQ 2 on every vertical retrace",
+      .type        = CONFIG_BINARY,
+      .default_int = 1 },
     { .name        = "skip_timer_checks",
-     .description = "Skip BIOS timer checks (CPU upgrades)",
-     .type        = CONFIG_BINARY,
-     .default_int = 0 },
+      .description = "Skip BIOS timer checks (CPU upgrades)",
+      .type        = CONFIG_BINARY,
+      .default_int = 0 },
+    { .name        = "",
+      .type        = CONFIG_ADVANCED },
+    { .name        = "gdc_clock_fast",
+      .description = "Graphics GDC clock (SW2-8)",
+      .type        = CONFIG_SELECTION,
+      .default_int = 0,
+      .selection   = {
+          { .description = "2.5 MHz", .value = 0 },
+          { .description = "5 MHz", .value = 1 },
+          { .description = "" } } },
     { .name = "", .type = CONFIG_END }
 };
 
