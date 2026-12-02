@@ -71,12 +71,15 @@
 
 #define CONFIG_MAC          (0 | CONFIG_TYPE_MAC)        /* N/A */
 
-#define CONFIG_ADVANCED     ((5 << CONFIG_SHIFT) | 1)   /* Starts the Advanced page. Use an empty name. */
+#define CONFIG_GROUP        (5 << CONFIG_SHIFT)         /* UI heading for subsequent options. Use an empty name. */
+#define CONFIG_ADVANCED     (1 | CONFIG_GROUP)          /* Starts the Advanced page. Use an empty name. */
+#define CONFIG_DRIVER_COMPAT (2 | CONFIG_GROUP)         /* Starts the guarded driver compatibility page. Use an empty name. */
 
 #define CONFIG_SUBTYPE_MASK (CONFIG_IS_STRING - 1)
 
 #define CONFIG_DEP          (16 << CONFIG_SHIFT)
 #define CONFIG_TYPE_MASK    (CONFIG_DEP - 1)
+#define CONFIG_WARN_PERFORMANCE (32 << CONFIG_SHIFT)    /* UI warning on a performance-sensitive checkbox. */
 
 // #define CONFIG_ONBOARD    256      /* only avaialble on the on-board variant */
 // #define CONFIG_STANDALONE 257      /* not available on the on-board variant */
@@ -249,6 +252,7 @@ extern void *device_get_priv(const device_t *dev);
 extern int   device_debug_get(int i, const device_t **dev, void **priv);
 extern const device_t *device_debug_of_priv(const void *priv);
 extern void  device_debug_hex(void (*out)(const char *fmt, ...), const char *title, const uint8_t *p, int base, int n);
+extern void *device_get_priv_inst(const device_t *dev, int inst);
 extern int   device_available(const device_t *dev);
 extern void  device_speed_changed(void);
 extern void  device_force_redraw(void);

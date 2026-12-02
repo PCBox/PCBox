@@ -48,16 +48,6 @@ if((ARCH STREQUAL "x86_64") AND (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang"))
     set_source_files_properties(x86_rep_host.c PROPERTIES COMPILE_OPTIONS "-march=x86-64;-mtune=generic")
 endif()
 
-if(AMD_K5)
-    target_compile_definitions(cpu PRIVATE USE_AMD_K5)
-
-    if(DYNAREC)
-        add_library(ctk5 OBJECT codegen_timing_k5.c)
-        target_link_libraries(PCBox ctk5)
-    endif()
-
-endif()
-
 if(DYNAREC)
     target_sources(cpu PRIVATE
         386_dynarec_ops.c
@@ -67,12 +57,14 @@ if(DYNAREC)
         codegen_timing_486.c
         codegen_timing_686.c
         codegen_timing_common.c
+        codegen_timing_k5.c
         codegen_timing_k6.c
         codegen_timing_pentium.c
         codegen_timing_p6.c
         codegen_timing_p4.c
         codegen_timing_winchip.c
         codegen_timing_winchip2.c
+        codegen_timing_xdeps.c
     )
 
     if(FAST_DYNAREC)
@@ -80,6 +72,10 @@ if(DYNAREC)
             codegen_timing_fast.c
         )
     endif()
+endif()
+
+if(TIMING_TESTS)
+    add_subdirectory(tests)
 endif()
 
 add_subdirectory(softfloat3e)

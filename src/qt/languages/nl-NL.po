@@ -456,21 +456,13 @@ msgstr "%1 MHz"
 msgid "FPU:"
 msgstr "FPU:"
 
-msgid "Memory-mapped floating-point coprocessor at C0000000h. Compatible programs can use it alongside or in place of a 387."
-msgstr ""
-"Geheugengemapte floatingpoint-coprocessor op C0000000h. Compatibele "
-"programma's kunnen deze naast of in plaats van een 387 gebruiken."
+msgid "Weitek WTL 3167/4167 coprocessor"
+msgstr "Weitek WTL 3167/4167 coprocessor"
 
-msgid "Weitek WTL 3167 coprocessor"
-msgstr "Weitek WTL 3167 coprocessor"
-
-msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 486 software."
+msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 386/486 software."
 msgstr ""
-"Geheugengemapte floatingpoint-coprocessor op C0000000h voor compatibele 486 "
+"Geheugengemapte floatingpoint-coprocessor op C0000000h voor compatibele 386/486 "
 "software."
-
-msgid "Weitek WTL 4167 coprocessor"
-msgstr "Weitek WTL 4167 coprocessor"
 
 msgid "Internal"
 msgstr "Geïntegreerd"
@@ -1109,9 +1101,6 @@ msgstr "Andere verwijderbare apparaten"
 msgid "Other peripherals"
 msgstr "Andere randapparatuur"
 
-msgid "empty"
-msgstr "leeg"
-
 msgid "CompactFlash: %1 (write-protected)"
 msgstr "CompactFlash: %1 (Beveiligd tegen schrijven)"
 
@@ -1548,6 +1537,9 @@ msgstr "IRQ 2 genereren bij elke verticale beeldverversing"
 
 msgid "Skip BIOS timer checks (CPU upgrades)"
 msgstr "BIOS-timercontroles overslaan (CPU-upgrades)"
+
+msgid "Override CPU type in BDA (0480h)"
+msgstr ""
 
 msgid "Graphics GDC clock (SW2-8)"
 msgstr "Grafische GDC-klok (SW2-8)"
@@ -3789,9 +3781,6 @@ msgstr "Donker"
 
 msgid "Style:"
 msgstr "Stijl:"
-
-msgid "Windows 11"
-msgstr "Windows 11"
 
 msgid "Windows Native"
 msgstr "Windows Systeemeigen"

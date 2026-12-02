@@ -456,16 +456,10 @@ msgstr "%1 MHz"
 msgid "FPU:"
 msgstr "Koprocesor:"
 
-msgid "Memory-mapped floating-point coprocessor at C0000000h. Compatible programs can use it alongside or in place of a 387."
+msgid "Weitek WTL 3167/4167 coprocessor"
 msgstr ""
 
-msgid "Weitek WTL 3167 coprocessor"
-msgstr ""
-
-msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 486 software."
-msgstr ""
-
-msgid "Weitek WTL 4167 coprocessor"
+msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 386/486 software."
 msgstr ""
 
 msgid "Internal"
@@ -1095,9 +1089,6 @@ msgstr "Ďalšie vymeniteľné zariadenia"
 msgid "Other peripherals"
 msgstr "Iné príslušenstvo"
 
-msgid "empty"
-msgstr ""
-
 msgid "CompactFlash: %1 (write-protected)"
 msgstr ""
 
@@ -1516,6 +1507,9 @@ msgid "Raise IRQ 2 on every vertical retrace"
 msgstr ""
 
 msgid "Skip BIOS timer checks (CPU upgrades)"
+msgstr ""
+
+msgid "Override CPU type in BDA (0480h)"
 msgstr ""
 
 msgid "Graphics GDC clock (SW2-8)"
@@ -3745,9 +3739,6 @@ msgid "Dark"
 msgstr "Tmavá"
 
 msgid "Style:"
-msgstr ""
-
-msgid "Windows 11"
 msgstr ""
 
 msgid "Windows Native"

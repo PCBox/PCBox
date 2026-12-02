@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-01 20:14+0000\n"
+"PO-Revision-Date: 2026-12-02 11:20+0000\n"
 "Last-Translator: BlueRain-debug <bluerain.debug@gmail.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://weblate.86box.net/"
 "projects/86box/86box/zh_Hans/>\n"
@@ -457,18 +457,11 @@ msgstr "%1 MHz"
 msgid "FPU:"
 msgstr "浮点处理器 (FPU):"
 
-msgid "Memory-mapped floating-point coprocessor at C0000000h. Compatible programs can use it alongside or in place of a 387."
-msgstr "位于 C0000000h 地址处的内存映射浮点协处理器。兼容程序既可将其与 387 "
-"配合使用，也可直接用其替代 387。"
+msgid "Weitek WTL 3167/4167 coprocessor"
+msgstr "Weitek WTL 3167/4167 协处理器"
 
-msgid "Weitek WTL 3167 coprocessor"
-msgstr "Weitek WTL 3167 协处理器"
-
-msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 486 software."
-msgstr "位于 C0000000h 地址处的内存映射浮点协处理器，供兼容 486 的软件使用。"
-
-msgid "Weitek WTL 4167 coprocessor"
-msgstr "Weitek WTL 4167 协处理器"
+msgid "Memory-mapped floating-point coprocessor at C0000000h for compatible 386/486 software."
+msgstr "位于 C0000000h 地址处的内存映射浮点协处理器，供兼容 386/486 的软件使用。"
 
 msgid "Internal"
 msgstr "内置"
@@ -1097,9 +1090,6 @@ msgstr "其他可移动设备"
 msgid "Other peripherals"
 msgstr "其他外围设备"
 
-msgid "empty"
-msgstr "空"
-
 msgid "CompactFlash: %1 (write-protected)"
 msgstr "CompactFlash： %1（写保护）"
 
@@ -1379,7 +1369,7 @@ msgid "Machine type \"%s\""
 msgstr ""
 
 msgid "Video card \"%s\""
-msgstr ""
+msgstr "显卡“%s”"
 
 msgid "Keyboard \"%s\""
 msgstr "键盘“%s”"
@@ -1418,16 +1408,16 @@ msgid "SCSI card \"%s\""
 msgstr "SCSI卡“%s”"
 
 msgid "Floppy controller \"%s\""
-msgstr ""
+msgstr "软盘控制器“%s”"
 
 msgid "Disk controller \"%s\""
-msgstr ""
+msgstr "磁盘控制器“%s”"
 
 msgid "CD-ROM interface \"%s\""
 msgstr ""
 
 msgid "Memory expansion card \"%s\""
-msgstr ""
+msgstr "内存扩展卡“%s”"
 
 msgid "ROM expansion card \"%s\""
 msgstr ""
@@ -1521,6 +1511,9 @@ msgstr "每次垂直回扫时触发IRQ 2"
 
 msgid "Skip BIOS timer checks (CPU upgrades)"
 msgstr "跳过BIOS计时器检查（升级CPU）"
+
+msgid "Override CPU type in BDA (0480h)"
+msgstr "覆写BDA（0480h）中的CPU类型信息"
 
 msgid "Graphics GDC clock (SW2-8)"
 msgstr "图形GDC时钟（SW2-8）"
@@ -3760,9 +3753,6 @@ msgstr "暗色"
 
 msgid "Style:"
 msgstr "样式："
-
-msgid "Windows 11"
-msgstr ""
 
 msgid "Windows Native"
 msgstr "Windows原生"
