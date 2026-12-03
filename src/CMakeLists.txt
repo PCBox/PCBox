@@ -37,7 +37,6 @@ add_executable(PCBox
     dma.c
     ddma.c
     nmi.c
-    debugcon.c
     pci_dummy.c
     pic.c
     pit.c

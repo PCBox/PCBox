@@ -36,6 +36,8 @@ int      thread_release_mutex(mutex_t *m) { assert(m == &stub_mutex); assert(stu
 
 static char        stub_cfg_bios[64]    = "4mb";
 static int         stub_cfg_vpx         = 0;
+static int         stub_cfg_mx2         = 0;
+static int         stub_cfg_mx2_vpx     = 0;
 static const device_t *stub_internal_dev = NULL;
 static const device_t *stub_card_devs[8] = { NULL };
 
@@ -112,6 +114,10 @@ int ini_section_get_int(ini_section_t section, const char *name, int def)
     if ((uintptr_t) section == 1u) {
         if (name && strcmp(name, "vpx_capture") == 0)
             return stub_cfg_vpx;
+        if (name && strcmp(name, "scenic_mx2") == 0)
+            return stub_cfg_mx2;
+        if (name && strcmp(name, "scenic_mx2_vpx") == 0)
+            return stub_cfg_mx2_vpx;
         return def;
     }
     char *sv = ini_section_get_string(section, name, NULL);
@@ -201,6 +207,8 @@ const device_t voodoo_3_3500_agp_device        = { .name = "V3 3500", .internal_
 const device_t gd5446_pci_device               = { .name = "GD5446", .internal_name = "gd5446" };
 const device_t gd5480_pci_device               = { .name = "GD5480", .internal_name = "gd5480" };
 const device_t dummy_plain_device              = { .name = "Plain", .internal_name = "plain" };
+const device_t s3_trio64vplus_pci_device       = { .name = "Trio64V+ PCI", .internal_name = "trio64vp_pci" };
+const device_t s3_trio64vplus_vlb_device       = { .name = "Trio64V+ VLB", .internal_name = "trio64vp_vlb" };
 
 /* ---- Deterministic mock host backend ---- */
 typedef struct mock_frame_t {
@@ -479,6 +487,19 @@ test_capability_resolver(void)
     assert(video_input_vm_is_capable(0, VID_INTERNAL, 0));
     stub_cfg_vpx = 0;
     assert(!video_input_vm_is_capable(0, VID_INTERNAL, 0));
+
+    /* Trio64V+: a Scenic/MX2 board with its digitizer */
+    stub_card_devs[2] = &s3_trio64vplus_pci_device;
+    stub_card_devs[3] = &s3_trio64vplus_vlb_device;
+    stub_cfg_mx2      = 1;
+    stub_cfg_mx2_vpx  = 0;
+    assert(!video_input_vm_is_capable(0, 2, 0));
+    stub_cfg_mx2_vpx = 1;
+    assert(video_input_vm_is_capable(0, 2, 0));
+    assert(video_input_vm_is_capable(0, 3, 0));
+    stub_cfg_mx2 = 0;
+    assert(!video_input_vm_is_capable(0, 2, 0));
+    stub_cfg_mx2_vpx = 0;
 }
 
 static void
@@ -562,6 +583,50 @@ test_config_persistence_and_migration(void)
 }
 
 static void
+test_standard_variants(void)
+{
+    mem_ini_t ini = { 0 };
+    char legacy_ffmpeg[sizeof(video_input_ffmpeg)];
+    video_input_field_t field = { .consumer = video_input_consumer_attach(NULL, NULL) };
+    assert(field.consumer != NULL);
+
+    for (int standard = 0; standard < VIDEO_INPUT_STANDARD_COUNT; ++standard) {
+        const bool is_50hz = standard != VIDEO_INPUT_NTSC_M && standard != VIDEO_INPUT_NTSC_M_JP &&
+                             standard != VIDEO_INPUT_NTSC_KR && standard != VIDEO_INPUT_PAL_M &&
+                             standard != VIDEO_INPUT_PAL_60;
+        video_input_mode       = VIDEO_INPUT_PATTERN;
+        video_input_standard   = standard;
+        video_input_configured = 1;
+        video_input_save_ini(&ini);
+        video_input_load_ini(&ini, 0, 0, 0, NULL, legacy_ffmpeg, sizeof(legacy_ffmpeg));
+        assert(video_input_standard == standard);
+        assert(video_input_is_50hz() == is_50hz);
+
+        video_input_field_reset(&field);
+        video_input_apply();
+        video_input_set_emu_time_override(true, 0);
+        assert(video_input_field_next(&field));
+        assert(field.frame.standard == (video_input_standard_t) standard);
+        assert(field.frame.height == (is_50hz ? 576u : 480u));
+        assert(field.frame.sequence == 0);
+
+        video_input_set_emu_time_override(true, 35000);
+        assert(video_input_field_next(&field));
+        assert(field.frame.sequence == 0);
+        assert(video_input_field_next(&field));
+        assert(field.frame.sequence == (is_50hz ? 0u : 1u));
+    }
+
+    ini_section_t video = ini_find_section(&ini, "Video");
+    ini_section_set_int(video, "video_input_standard", VIDEO_INPUT_STANDARD_COUNT);
+    video_input_load_ini(&ini, 0, 0, 0, NULL, legacy_ffmpeg, sizeof(legacy_ffmpeg));
+    assert(video_input_standard == VIDEO_INPUT_NTSC_M);
+    video_input_shutdown();
+    video_input_consumer_detach(field.consumer);
+    video_input_set_emu_time_override(false, 0);
+}
+
+static void
 test_builtin_sources(void)
 {
     video_input_set_host_ops(NULL);
@@ -601,6 +666,7 @@ main(void)
     assert(stub_mutex_depth == 0);
     test_capability_resolver();
     test_config_persistence_and_migration();
+    test_standard_variants();
     test_builtin_sources();
     printf("vid_video_input_test: ALL PASSED\n");
     return 0;
