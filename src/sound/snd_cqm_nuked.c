@@ -51,7 +51,10 @@
 #include <86box/video.h>
 #include <86box/snd_opl.h>
 #include <86box/snd_cqm_nuked.h>
-#include <86box/thread.h>
+#include <86box/snd_fm_worker.h>
+
+/* How often the emulation thread lets the worker render up to now. */
+#define CQM_ADVANCE_US 1000.0
 
 #define RSM_FRAC    10
 
@@ -1339,139 +1342,79 @@ nuked_cqm_drv_set_do_cycles(void *priv, int8_t do_cycles)
         dev->flags &= ~FLAG_CYCLES;
 }
 
-/* The synthesis thread: it follows the sound clock, applies each queued
-   register write just before the sample it was made at -- as the
-   emulation's thread did when it generated up to the clock before every
-   write -- and stops at the clock. At a buffer's end the emulation waits
-   for it (nuked_cqm_drv_update); a reset is its own to make, asked for and
-   acknowledged, so its position is only ever written here. After a reset
-   it waits for the clock to start the new period (to fall below where the
-   old one ended), or for the emulation to say so at the next buffer's
-   end. */
+static int
+nuked_cqm_drv_clock(const nuked_cqm_drv_t *dev)
+{
+    if (dev->clock != NULL)
+        return *dev->clock;
+
+    return dev->is_48k ? sound_pos_global : music_pos_global;
+}
+
+/* Renders samples [from, to) of the block. */
 static void
-nuked_cqm_worker(void *priv)
+nuked_cqm_drv_render(void *priv, const int from, const int to)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
 
-    while (__atomic_load_n(&dev->run, __ATOMIC_ACQUIRE)) {
-        int pos = dev->pos;
-        int target;
+    if (dev->is_48k)
+        CQM_GenerateStreamResampled(&dev->cqm, &dev->buffer[from * 2], to - from);
+    else
+        CQM_GenerateStream(&dev->cqm, &dev->buffer[from * 2], to - from);
 
-        if (__atomic_load_n(&dev->reset_req, __ATOMIC_ACQUIRE) != __atomic_load_n(&dev->reset_ack, __ATOMIC_RELAXED)) {
-            dev->worker_base += (uint64_t) pos;
-            dev->gate_limit = pos;
-            __atomic_store_n(&dev->gate, 1, __ATOMIC_SEQ_CST);
-            __atomic_store_n(&dev->pos, 0, __ATOMIC_SEQ_CST);
-            __atomic_store_n(&dev->reset_ack, __atomic_load_n(&dev->reset_req, __ATOMIC_RELAXED), __ATOMIC_RELEASE);
-            continue;
-        }
-
-        target = __atomic_load_n(dev->pos_global, __ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&dev->gate, __ATOMIC_ACQUIRE)) {
-            if (target >= dev->gate_limit) {
-                thread_wait_event((event_t *) dev->wake, 1);
-                thread_reset_event((event_t *) dev->wake);
-                continue;
-            }
-            __atomic_store_n(&dev->gate, 0, __ATOMIC_SEQ_CST);
-        }
-        if (target > MUSICBUFLEN)
-            target = MUSICBUFLEN;
-        if (pos >= target) {
-            /* Writes for the sample about to be generated are due now:
-               taken while waiting, the queue drains even while the clock
-               stands still (a burst of writes within one sample), and the
-               emulation never waits on a full queue for the clock it
-               drives. */
-            const uint64_t at   = dev->worker_base + (uint64_t) pos;
-            uint32_t       tail = dev->q_tail;
-
-            while ((tail != __atomic_load_n(&dev->q_head, __ATOMIC_ACQUIRE)) && (dev->q[tail % NUKED_CQM_Q].at <= at)) {
-                CQM_WriteRegBuffered(&dev->cqm, dev->q[tail % NUKED_CQM_Q].reg, dev->q[tail % NUKED_CQM_Q].val);
-                tail++;
-            }
-            __atomic_store_n(&dev->q_tail, tail, __ATOMIC_RELEASE);
-
-            /* Caught up: watch the clock a little before sleeping. Fast
-               forward moves it every few microseconds, and a millisecond's
-               sleep would leave the emulation waiting at the buffer's end. */
-            int spins = 4096;
-
-            while ((spins-- > 0) && (__atomic_load_n(dev->pos_global, __ATOMIC_ACQUIRE) == target) &&
-                   (__atomic_load_n(&dev->reset_req, __ATOMIC_ACQUIRE) == dev->reset_ack) &&
-                   __atomic_load_n(&dev->run, __ATOMIC_ACQUIRE))
-                thread_spin_pause();
-            if (spins < 0) {
-                thread_wait_event((event_t *) dev->wake, 1);
-                thread_reset_event((event_t *) dev->wake);
-            }
-            continue;
-        }
-
-        while ((pos < target) && __atomic_load_n(&dev->run, __ATOMIC_RELAXED)) {
-            const uint64_t at   = dev->worker_base + (uint64_t) pos;
-            uint32_t       tail = dev->q_tail;
-
-            while ((tail != __atomic_load_n(&dev->q_head, __ATOMIC_ACQUIRE)) && (dev->q[tail % NUKED_CQM_Q].at <= at)) {
-                CQM_WriteRegBuffered(&dev->cqm, dev->q[tail % NUKED_CQM_Q].reg, dev->q[tail % NUKED_CQM_Q].val);
-                tail++;
-            }
-            __atomic_store_n(&dev->q_tail, tail, __ATOMIC_RELEASE);
-
-            if (dev->is_48k)
-                CQM_GenerateResampled(&dev->cqm, &dev->buffer[pos * 2]);
-            else
-                CQM_Generate(&dev->cqm, &dev->buffer[pos * 2]);
-            dev->buffer[pos * 2] /= 2;
-            dev->buffer[(pos * 2) + 1] /= 2;
-            pos++;
-            __atomic_store_n(&dev->pos, pos, __ATOMIC_RELEASE);
-        }
+    for (int c = from; c < to; c++) {
+        dev->buffer[c * 2] /= 2;
+        dev->buffer[(c * 2) + 1] /= 2;
     }
 }
 
-/* The emulation at a buffer's end (the card mixing it): everything up to
-   the clock generated. */
+/* The register address an address port write selects, as
+   nuked_cqm_write_addr() decodes it, with a given NEW bit. */
+static uint16_t
+nuked_cqm_drv_decode(const uint16_t port, const uint8_t val, const uint8_t newm)
+{
+    uint16_t addr = val;
+
+    if ((port & 0x0002) && ((addr == 0x0005) || newm))
+        addr |= 0x0100;
+
+    return addr & 0x01ff;
+}
+
+/* Worker accesses: an address port write (the port), or a data write (the
+   value only, with this bit). */
+#define CQM_APPLY_DATA 0x10000
+
+/* An access to the core, on the worker. */
+static void
+nuked_cqm_drv_apply(void *priv, const uint32_t addr, const uint8_t val)
+{
+    nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
+
+    if (addr & CQM_APPLY_DATA)
+        CQM_WriteRegBuffered(&dev->cqm, dev->worker_port, val);
+    else
+        dev->worker_port = nuked_cqm_write_addr(&dev->cqm, (uint16_t) addr, val) & 0x01ff;
+}
+
 static int32_t *
 nuked_cqm_drv_update(void *priv)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
-    const int clk = (dev->clock != NULL) ? *dev->clock : music_pos_global;
 
-    if (dev->pos >= clk)
-        return dev->buffer;
-
-    CQM_GenerateStream(&dev->cqm,
-                       &dev->buffer[dev->pos * 2],
-             clk - dev->pos);
-
-    for (; dev->pos < clk; dev->pos++) {
-        dev->buffer[dev->pos * 2] /= 2;
-        dev->buffer[(dev->pos * 2) + 1] /= 2;
-    }
+    fm_worker_sync(dev->worker, nuked_cqm_drv_clock(dev));
 
     return dev->buffer;
 }
 
-static int32_t *
-nuked_cqm_drv_update_48k(void *priv)
+/* Lets the worker render up to now while the guest doesn't touch the chip. */
+static void
+nuked_cqm_drv_advance(void *priv)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
-    const int clk = (dev->clock != NULL) ? *dev->clock : sound_pos_global;
 
-    if (dev->pos >= clk)
-        return dev->buffer;
-
-    CQM_GenerateStreamResampled(&dev->cqm,
-                                &dev->buffer[dev->pos * 2],
-                      clk - dev->pos);
-
-    for (; dev->pos < clk; dev->pos++) {
-        dev->buffer[dev->pos * 2] /= 2;
-        dev->buffer[(dev->pos * 2) + 1] /= 2;
-    }
-
-    return dev->buffer;
+    fm_worker_advance(dev->worker, nuked_cqm_drv_clock(dev));
+    timer_on_auto(&dev->advance_timer, CQM_ADVANCE_US);
 }
 
 static uint8_t
@@ -1482,7 +1425,6 @@ nuked_cqm_drv_read(uint16_t port, void *priv)
     if (dev->flags & FLAG_CYCLES)
         cycles -= ((int) (isa_timing * 8));
 
-    /* The status is the timers', kept here: nothing to generate first. */
     uint8_t ret = 0xff;
 
     if ((port & 0x0003) == 0x0000) {
@@ -1502,30 +1444,9 @@ nuked_cqm_drv_write(uint16_t port, uint8_t val, void *priv)
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
 
     if ((port & 0x0001) == 0x0001) {
-        /* Queued with the sample it is made at, for the synthesis thread. */
-        const uint32_t head = dev->q_head;
-
-        /* Full: the worker is behind. If it was put off long enough to
-           miss the start of this period it still waits at the gate, and
-           would never drain what this thread waits on: the period is
-           certainly under way (reset_buffer waited for its answer), so the
-           gate opens, as at a buffer's end. */
-        for (int spins = 0; (head - __atomic_load_n(&dev->q_tail, __ATOMIC_ACQUIRE)) >= NUKED_CQM_Q; spins++) {
-            if ((spins & 1023) == 0) {
-                __atomic_store_n(&dev->gate, 0, __ATOMIC_SEQ_CST);
-                thread_set_event((event_t *) dev->wake);
-            }
-            if (spins < 4096)
-                thread_spin_pause();
-            else
-                thread_yield(); /* on a host with fewer cores than threads */
-        }
-        dev->q[head % NUKED_CQM_Q].at  = dev->emu_base + (uint64_t) *dev->pos_global;
-        dev->q[head % NUKED_CQM_Q].reg = dev->port;
-        dev->q[head % NUKED_CQM_Q].val = val;
-        __atomic_store_n(&dev->q_head, head + 1, __ATOMIC_RELEASE);
+        fm_worker_write(dev->worker, nuked_cqm_drv_clock(dev), CQM_APPLY_DATA, val);
         if (dev->port == 0x105)
-            dev->newm = val & 1;
+            dev->newm = val & 0x01;
 
         switch (dev->port) {
             case 0x002: // Timer 1
@@ -1554,13 +1475,10 @@ nuked_cqm_drv_write(uint16_t port, uint8_t val, void *priv)
                 break;
         }
     } else {
-        /* The address decode reads the chip's OPL3 mode: the copy the
-           emulation's own writes left, the chip being the worker's. */
-        uint16_t addr = val;
-
-        if ((port & 0x0002) && ((addr == 0x0005) || dev->newm))
-            addr |= 0x0100;
-        dev->port = addr & 0x01ff;
+        /* The emulation thread's decoding is for the timers; the worker
+           decodes for the core, with the core's NEW bit at that sample. */
+        dev->port = nuked_cqm_drv_decode(port, val, dev->newm);
+        fm_worker_write(dev->worker, nuked_cqm_drv_clock(dev), port, val);
     }
 }
 
@@ -1572,15 +1490,7 @@ nuked_cqm_drv_reset_buffer(void *priv)
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
     const int        req = dev->reset_req + 1;
 
-    dev->emu_base += (uint64_t) *dev->pos_global;
-    __atomic_store_n(&dev->reset_req, req, __ATOMIC_RELEASE);
-    thread_set_event((event_t *) dev->wake);
-    for (int spins = 0; __atomic_load_n(&dev->reset_ack, __ATOMIC_ACQUIRE) != req; spins++) {
-        if (spins < 4096)
-            thread_spin_pause();
-        else
-            thread_yield();
-    }
+    fm_worker_reset(dev->worker);
 }
 
 static void
@@ -1588,10 +1498,7 @@ nuked_cqm_drv_close(void *priv)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
 
-    __atomic_store_n(&dev->run, 0, __ATOMIC_SEQ_CST);
-    thread_set_event((event_t *) dev->wake);
-    thread_wait((thread_t *) dev->worker);
-    thread_destroy_event((event_t *) dev->wake);
+    fm_worker_close(dev->worker);
     free(dev);
 }
 
@@ -1605,20 +1512,17 @@ nuked_cqm_drv_init(const device_t *info)
     dev->is_cs       = !!(info->local & FM_CRYSTAL);
 
     // Initialize the NukedCQM object.
-    dev->update = nuked_cqm_drv_update;
-    CQM_Reset(&dev->cqm, dev->is_48k ? FREQ_48000 : FREQ_49716, FREQ_49716);
+    if (dev->is_48k)
+        CQM_Reset(&dev->cqm, FREQ_48000, FREQ_49716);
+    else
+        CQM_Reset(&dev->cqm, FREQ_49716, FREQ_49716);
 
     timer_add(&dev->timers[0], nuked_cqm_timer_1, dev, 0);
     timer_add(&dev->timers[1], nuked_cqm_timer_2, dev, 0);
 
-    dev->pos_global = dev->is_48k ? &sound_pos_global : &music_pos_global;
-    dev->run        = 1;
-    dev->wake       = thread_create_event();
-    if (dev->wake == NULL)
-        fatal("NUKED CQM: cannot create the synthesis thread's event\n");
-    dev->worker     = thread_create(nuked_cqm_worker, dev);
-    if (dev->worker == NULL)
-        fatal("NUKED CQM: cannot start the synthesis thread\n");
+    dev->worker = fm_worker_create(dev, nuked_cqm_drv_render, nuked_cqm_drv_apply);
+    timer_add(&dev->advance_timer, nuked_cqm_drv_advance, dev, 0);
+    timer_on_auto(&dev->advance_timer, CQM_ADVANCE_US);
 
     return dev;
 }

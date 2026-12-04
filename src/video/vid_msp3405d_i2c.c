@@ -12,6 +12,37 @@
 #include <86box/vid_video_input.h>
 #include <86box/vid_msp3405d.h>
 
+static bool
+msp3405d_input_enabled(const msp3405d_t *msp)
+{
+    return !msp->input_enabled || msp->input_enabled(msp->input_priv);
+}
+
+/* The sound carrier of the VM video standard's TV system. */
+static msp3405d_sound_if_t
+msp3405d_sound_if(int standard)
+{
+    switch (standard) {
+        case VIDEO_INPUT_NTSC_M:
+        case VIDEO_INPUT_NTSC_M_JP:
+        case VIDEO_INPUT_NTSC_KR:
+        case VIDEO_INPUT_PAL_M:
+        case VIDEO_INPUT_PAL_N:
+        case VIDEO_INPUT_PAL_NC:
+            return MSP3405D_SIF_4_5;
+        case VIDEO_INPUT_PAL_I:
+            return MSP3405D_SIF_6_0;
+        case VIDEO_INPUT_PAL_D:
+        case VIDEO_INPUT_SECAM_D:
+        case VIDEO_INPUT_SECAM_K:
+        case VIDEO_INPUT_SECAM_L:
+        case VIDEO_INPUT_SECAM_LC:
+            return MSP3405D_SIF_6_5;
+        default: /* B/G/H, and PAL-60 from a European VCR's modulator */
+            return MSP3405D_SIF_5_5;
+    }
+}
+
 static uint8_t
 msp3405d_i2c_start(void *bus, uint8_t addr, uint8_t read, void *priv)
 {
@@ -19,8 +50,8 @@ msp3405d_i2c_start(void *bus, uint8_t addr, uint8_t read, void *priv)
 
     (void) bus;
     (void) addr;
-    /* The tuner's sound carrier follows the VM-wide video input. */
-    msp3405d_set_input(msp, video_input_mode != VIDEO_INPUT_OFF, video_input_is_50hz());
+    msp3405d_set_input(msp, video_input_mode != VIDEO_INPUT_OFF && msp3405d_input_enabled(msp),
+                       msp3405d_sound_if(video_input_standard));
     msp3405d_start(msp, read != 0u);
     return 1;
 }
@@ -50,10 +81,13 @@ msp3405d_i2c_stop(void *bus, uint8_t addr, void *priv)
 }
 
 void
-msp3405d_i2c_attach(void *i2c_bus, uint8_t addr7, msp3405d_t *msp)
+msp3405d_i2c_attach(void *i2c_bus, uint8_t addr7, msp3405d_t *msp,
+                    bool (*input_enabled)(void *priv), void *input_priv)
 {
     if (!i2c_bus || !msp)
         return;
+    msp->input_enabled = input_enabled;
+    msp->input_priv    = input_priv;
     i2c_sethandler(i2c_bus, addr7, 1,
                    msp3405d_i2c_start, msp3405d_i2c_read,
                    msp3405d_i2c_write, msp3405d_i2c_stop, msp);
@@ -92,6 +126,10 @@ msp3405d_audio_mix(int16_t *buffer, int frames, int rate, void *priv)
     in[0] = msp->audio_prev[0];
     in[1] = msp->audio_prev[1];
     size_t got = video_input_read_audio(&in[2], (size_t) needed);
+    if (!msp3405d_input_enabled(msp)) {
+        in[0] = in[1] = 0;
+        got = 0;
+    }
     if (got < needed)
         memset(&in[2u + got * 2u], 0, (size_t) (needed - got) * 2u * sizeof(int16_t));
     msp3405d_render(msp, &in[2], (unsigned) needed);

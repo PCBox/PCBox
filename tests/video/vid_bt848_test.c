@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Audio tests for the Brooktree Bt848 family and the Fusion 878A:
+ * Tuner and audio tests for the Brooktree Bt848 family and the Fusion 878A:
  * - the shared source-audio tap (every reader gets the whole stream)
  * - the audio out cabled to the sound card's line in (all four chips)
  * - the 878A's A/D capture through the audio RISC program: 16-bit and 8-bit
@@ -165,12 +165,194 @@ bt_w(bt848_t *dev, int func, uint32_t addr, uint32_t val)
     bt_mmio_write_f(dev, func, addr, val, 0xffffffffu);
 }
 
+static uint8_t
+bt_tuner_status(bt848_t *dev)
+{
+    const uint32_t hw = bt_is878(dev) ? 0x80u : 0x10u;
+
+    bt_w(dev, 0, 0x110, 0xc3000000u | hw | 3u);
+    bt_i2c_done(dev);
+    assert(dev->i2c_ack);
+    return (uint8_t) (bt_video_read(dev, 0x110) >> 8);
+}
+
+static void
+bt_tuner_write(bt848_t *dev, uint8_t first, uint8_t second)
+{
+    const uint32_t hw = bt_is878(dev) ? 0x80u : 0x10u;
+
+    bt_w(dev, 0, 0x110, 0xc2000000u | ((uint32_t) first << 16) | ((uint32_t) second << 8) | hw | 7u);
+    bt_i2c_done(dev);
+    assert(dev->i2c_ack);
+}
+
+static void
+test_tuner(const device_t *info, bool pal)
+{
+    video_input_standard = pal ? VIDEO_INPUT_PAL : VIDEO_INPUT_NTSC;
+    video_input_apply();
+    video_input_set_emu_time_override(true, 1000);
+    bt848_t *dev = bt_init(info);
+    assert(bt_tuner_status(dev) == 0x80);
+    assert(bt_tuner_status(dev) == 0x00);
+
+    bt_w(dev, 0, 0x004, 2u << 5); /* RF. */
+    assert(!(bt_video_read(dev, 0x000) & 0xc0));
+
+    /* 62.5 kHz steps, VHF low. Channel 3 (NTSC) or E2 (PAL). */
+    const uint16_t divider = pal ? 1394 : 1712;
+    bt_tuner_write(dev, 0x8e, 0xa0);
+    bt_tuner_write(dev, divider >> 8, divider & 0xff);
+    assert(bt_tuner_status(dev) == 0x00);
+    video_input_set_emu_time_override(true, 2024);
+    assert(bt_tuner_status(dev) == 0x42);
+    assert((bt_video_read(dev, 0x000) & 0xd0) == (pal ? 0xd0 : 0xc0));
+
+    int16_t line_in[16 * 2] = { 0 };
+    g_line_in_mix(line_in, 16, 48000, g_line_in_priv);
+    assert(line_in[30] == 8000 && line_in[31] == -4000);
+
+    /* An adjacent channel still locks the PLL and loses the picture and sound. */
+    const uint16_t other = divider + 112;
+    bt_tuner_write(dev, other >> 8, other & 0xff);
+    video_input_set_emu_time_override(true, 3200);
+    assert(bt_tuner_status(dev) == 0x40);
+    assert(!(bt_video_read(dev, 0x000) & 0xc0));
+    memset(line_in, 0, sizeof(line_in));
+    g_line_in_mix(line_in, 16, 48000, g_line_in_priv);
+    assert(line_in[30] == 0 && line_in[31] == 0);
+
+    bt_w(dev, 0, 0x004, 3u << 5); /* Composite bypasses the tuner. */
+    assert(bt_video_read(dev, 0x000) & 0xc0);
+    bt_reset(dev);
+    assert(bt_tuner_status(dev) == 0x80);
+    bt_close(dev);
+    video_input_set_emu_time_override(false, 0);
+}
+
+/* Every video standard's station: its RF channel, at the IF of the region's
+   tuner. A wrong band locks the PLL and receives nothing. */
+static void
+test_tuner_standards(const device_t *info)
+{
+    static const struct {
+        int      standard;
+        uint32_t station_khz;
+        uint32_t if_khz;
+    } stations[] = {
+        { VIDEO_INPUT_NTSC_M, 61250, 45750 },    { VIDEO_INPUT_NTSC_M_JP, 91250, 58750 },
+        { VIDEO_INPUT_NTSC_KR, 61250, 45750 },   { VIDEO_INPUT_PAL_M, 61250, 45750 },
+        { VIDEO_INPUT_PAL_N, 61250, 45750 },     { VIDEO_INPUT_PAL_NC, 61250, 45750 },
+        { VIDEO_INPUT_PAL_B, 48250, 38900 },     { VIDEO_INPUT_PAL_G, 591250, 38900 },
+        { VIDEO_INPUT_PAL_H, 591250, 38900 },    { VIDEO_INPUT_PAL_I, 591250, 38900 },
+        { VIDEO_INPUT_PAL_D, 49750, 38900 },     { VIDEO_INPUT_PAL_60, 591250, 38900 },
+        { VIDEO_INPUT_SECAM_B, 48250, 38900 },   { VIDEO_INPUT_SECAM_G, 591250, 38900 },
+        { VIDEO_INPUT_SECAM_H, 591250, 38900 },  { VIDEO_INPUT_SECAM_D, 49750, 38900 },
+        { VIDEO_INPUT_SECAM_K, 591250, 38900 },  { VIDEO_INPUT_SECAM_L, 591250, 38900 },
+        { VIDEO_INPUT_SECAM_LC, 55750, 33950 }
+    };
+    uint64_t now = 1000;
+
+    assert(sizeof(stations) / sizeof(stations[0]) == VIDEO_INPUT_STANDARD_COUNT);
+    video_input_set_emu_time_override(true, now);
+    bt848_t *dev = bt_init(info);
+    assert(bt_tuner_status(dev) == 0x80);
+    bt_w(dev, 0, 0x004, 2u << 5); /* RF, IFORM auto. */
+
+    for (size_t i = 0; i < sizeof(stations) / sizeof(stations[0]); i++) {
+        video_input_standard = stations[i].standard;
+        video_input_apply();
+
+        /* 62.5 kHz steps, to the nearest. */
+        const uint32_t lo_khz  = stations[i].station_khz + stations[i].if_khz;
+        const uint16_t divider = (uint16_t) ((lo_khz * 2u + 62u) / 125u);
+        const uint8_t  band    = (stations[i].station_khz < 160000) ? 0xa0 : 0x30;
+
+        bt_tuner_write(dev, 0x8e, band ^ 0x90);
+        bt_tuner_write(dev, divider >> 8, divider & 0xff);
+        now += 2000;
+        video_input_set_emu_time_override(true, now);
+        assert(bt_tuner_status(dev) == 0x40);
+        assert(!(bt_video_read(dev, 0x000) & 0xc0));
+
+        bt_tuner_write(dev, 0x8e, band);
+        now += 2000;
+        video_input_set_emu_time_override(true, now);
+        assert(bt_tuner_status(dev) == 0x42);
+        const uint8_t dstatus = bt_video_read(dev, 0x000);
+        assert((dstatus & 0xc0) == 0xc0);
+        assert(!!(dstatus & 0x10) == video_input_standard_is_50hz(stations[i].standard));
+    }
+
+    bt_close(dev);
+    video_input_set_emu_time_override(false, 0);
+    video_input_standard = VIDEO_INPUT_NTSC;
+    video_input_apply();
+}
+
+/* The station follows the configured RF channel: the UHF range's ends, the
+   VHF-high band (band byte 90h) and the other plans' modulator channels. The
+   default channel stops receiving; a channel outside the plan is the default. */
+static void
+test_tuner_channels(const device_t *info)
+{
+    static const struct {
+        int      standard;
+        int      channel;
+        uint32_t station_khz;
+        uint32_t if_khz;
+        uint8_t  band;
+    } channels[] = {
+        { VIDEO_INPUT_PAL_G, 21, 471250, 38900, 0x30 },   { VIDEO_INPUT_PAL_I, 69, 855250, 38900, 0x30 },
+        { VIDEO_INPUT_SECAM_L, 40, 623250, 38900, 0x30 }, { VIDEO_INPUT_PAL_B, 4, 62250, 38900, 0xa0 },
+        { VIDEO_INPUT_PAL_B, 12, 224250, 38900, 0x90 },   { VIDEO_INPUT_PAL_D, 5, 93250, 38900, 0xa0 },
+        { VIDEO_INPUT_SECAM_D, 12, 223250, 38900, 0x90 }, { VIDEO_INPUT_NTSC_M, 4, 67250, 45750, 0xa0 },
+        { VIDEO_INPUT_NTSC_M_JP, 2, 97250, 58750, 0xa0 }, { VIDEO_INPUT_SECAM_LC, 4, 63750, 33950, 0xa0 },
+        { VIDEO_INPUT_PAL_G, 99, 591250, 38900, 0x30 }
+    };
+    uint64_t now = 1000;
+
+    video_input_set_emu_time_override(true, now);
+    bt848_t *dev = bt_init(info);
+    assert(bt_tuner_status(dev) == 0x80);
+    bt_w(dev, 0, 0x004, 2u << 5); /* RF, IFORM auto. */
+
+    for (size_t i = 0; i < sizeof(channels) / sizeof(channels[0]); i++) {
+        video_input_standard   = channels[i].standard;
+        video_input_rf_channel = channels[i].channel;
+        video_input_apply();
+
+        const uint32_t lo_khz  = channels[i].station_khz + channels[i].if_khz;
+        const uint16_t divider = (uint16_t) ((lo_khz * 2u + 62u) / 125u);
+        bt_tuner_write(dev, 0x8e, channels[i].band);
+        bt_tuner_write(dev, divider >> 8, divider & 0xff);
+        now += 2000;
+        video_input_set_emu_time_override(true, now);
+        assert(bt_tuner_status(dev) == 0x42);
+        assert((bt_video_read(dev, 0x000) & 0xc0) == 0xc0);
+
+        /* The plan's default channel now has nothing on it. */
+        if (video_input_rf_channel_for(channels[i].standard, channels[i].channel) != channels[i].channel)
+            continue;
+        video_input_rf_channel = video_input_rf_plan(channels[i].standard)->def;
+        assert(bt_tuner_status(dev) == 0x40);
+        assert(!(bt_video_read(dev, 0x000) & 0xc0));
+    }
+
+    bt_close(dev);
+    video_input_set_emu_time_override(false, 0);
+    video_input_standard   = VIDEO_INPUT_NTSC;
+    video_input_rf_channel = 0;
+    video_input_apply();
+}
+
 static void
 test_line_out(const device_t *info)
 {
     bt848_t *dev = bt_init(info);
     int16_t  line_in[64 * 2];
 
+    bt_w(dev, 0, 0x004, 3u << 5); /* External composite. */
     assert(g_line_in_sources == 1 && g_line_in_mix == bt_line_out_mix && g_line_in_priv == dev);
     for (int pass = 0; pass < 2; ++pass) { /* the first primes the resampler */
         for (int i = 0; i < 64 * 2; ++i)
@@ -203,6 +385,11 @@ static void
 test_878a_capture(void)
 {
     bt848_t *dev = bt_init(&cx878a_device);
+    /* Tune the NTSC station before starting the TV audio DMA. */
+    video_input_set_emu_time_override(true, 1000);
+    bt_tuner_write(dev, 0x06, 0xb0);
+    bt_tuner_write(dev, 0x8e, 0xa0);
+    video_input_set_emu_time_override(true, 2024);
 
     /* SYNC FM1 (resync), WRITE SOL|EOL ALP bytes to DATA (RISCI), JUMP back */
     put32(PROG + 0x00, ((uint32_t) OP_SYNC << 28) | (1u << 15) | ST_FM1);
@@ -267,6 +454,7 @@ test_878a_capture(void)
     assert(!(dev->audio.int_stat & INT_RISCI));
 
     bt_close(dev);
+    video_input_set_emu_time_override(false, 0);
 }
 
 int
@@ -283,12 +471,19 @@ main(void)
         test_line_out(&bt848_device);
         test_line_out(&bt849a_device);
         test_line_out(&cx878a_device);
+        test_tuner(&bt848_device, false);
+        test_tuner(&bt848a_device, true);
+        test_tuner(&bt849a_device, true);
+        test_tuner(&cx878a_device, false);
+        test_tuner_standards(&bt848_device);
+        test_tuner_standards(&cx878a_device);
+        test_tuner_channels(&bt848_device);
         test_878a_capture();
         video_input_consumer_detach(c);
     }
 
     video_input_shutdown();
     video_input_set_host_ops(NULL);
-    printf("Bt848 audio tests passed\n");
+    printf("Bt848 tuner and audio tests passed\n");
     return 0;
 }
