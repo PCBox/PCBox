@@ -416,11 +416,19 @@ banshee_update_irqs(banshee_t *banshee)
 {
     const bool vblank = (banshee->vblank_irq > 0) && banshee_vga_vsync_enabled(banshee);
     const bool vmi    = (banshee->intrCtrl & (1u << 23)) && (banshee->intrCtrl & (1u << 21));
-    if (vblank || vmi) {
+    const bool vsync  = (banshee->intrCtrl & (1u << 8)) && (banshee->intrCtrl & (1u << 2));
+    if (vblank || vmi || vsync) {
         pci_set_irq(banshee->pci_slot, PCI_INTA, &banshee->irq_state);
     } else {
         pci_clear_irq(banshee->pci_slot, PCI_INTA, &banshee->irq_state);
     }
+}
+
+static uint32_t
+banshee_read_intr_ctrl(banshee_t *banshee)
+{
+    return (banshee->intrCtrl & 0x00f00fffu) |
+           (banshee->irq_state ? 0u : (1u << 31));
 }
 
 static void
@@ -546,6 +554,14 @@ banshee_vmi_write_vram(banshee_t *banshee, uint32_t addr, uint8_t byte, uint32_t
         banshee->voodoo->dirty_line[y_line] = 1;
 }
 
+static struct fm_radio_receiver_t *
+banshee_radio(void *priv)
+{
+    const banshee_t *banshee = priv;
+
+    return philips_tuner_radio_receiver(banshee->tuner);
+}
+
 static bool
 banshee_vin_input_enabled(void *priv)
 {
@@ -554,8 +570,7 @@ banshee_vin_input_enabled(void *priv)
     if (banshee->saa7114)
         return saa7114_input_enabled(banshee->saa7114);
     /* The 3500 TV's RF tuner feeds VIN3 (VPX FP 21h selector 0). */
-    return !banshee->tuner || vpx3225d_luma_input(&banshee->vpx) != 0 ||
-           philips_tuner_is_tuned(banshee->tuner);
+    return philips_tuner_select(banshee->tuner, vpx3225d_luma_input(&banshee->vpx) == 0);
 }
 
 static unsigned
@@ -1922,7 +1937,7 @@ banshee_reg_readl(uint32_t addr, void *priv)
                     break;
 
                 case SST_intrCtrl:
-                    ret = banshee->intrCtrl & 0x00f00fffu;
+                    ret = banshee_read_intr_ctrl(banshee);
                     break;
 
                 case 0x08:
@@ -1976,7 +1991,7 @@ banshee_reg_readl(uint32_t addr, void *priv)
                     break;
 
                 case SST_intrCtrl:
-                    ret = banshee->intrCtrl & 0x00f00fffu;
+                    ret = banshee_read_intr_ctrl(banshee);
                     break;
 
                 case SST_fbzColorPath:
@@ -3500,6 +3515,13 @@ banshee_vsync_callback(svga_t *svga)
     banshee_t *banshee = (banshee_t *) svga->priv;
     voodoo_t  *voodoo  = banshee->voodoo;
 
+    /* The capture driver handles completed fields on the VMI interrupt
+       and flips the overlay on the display's vertical sync interrupt. */
+    if (banshee->intrCtrl & (1u << 2)) {
+        banshee->intrCtrl |= (1u << 8);
+        banshee_update_irqs(banshee);
+    }
+
     voodoo->retrace_count++;
     thread_wait_mutex(voodoo->swap_mutex);
     if (voodoo->swap_pending && (voodoo->retrace_count > voodoo->swap_interval)) {
@@ -3996,8 +4018,10 @@ banshee_init_common(const device_t *info, const char *fn, const int has_sgram,
     }
     if (type == TYPE_V3_3500) {
         const char *bios = device_get_config_bios("bios");
-        /* 3dfxV3TV.sys addresses the board's tuner at C0h/C1h. */
-        if (bios && !strcmp(bios, "voodoo3_3500_agp_ntsc"))
+        /* 3dfxV3TV.sys addresses the board's tuner at C0h/C1h. The NTSC
+           boards' FM1236 also has the FM radio; the Falcon Northwest 3500 SE
+           is an NTSC 3500 TV. */
+        if (bios && (!strcmp(bios, "voodoo3_3500_agp_ntsc") || !strcmp(bios, "voodoo3_3500_se_agp")))
             banshee->tuner = philips_tuner_init(tv_bus, 0x60, PHILIPS_TUNER_FM1236, banshee->vin_consumer);
         else if (bios && !strcmp(bios, "voodoo3_3500_agp_pal"))
             banshee->tuner = philips_tuner_init(tv_bus, 0x60, PHILIPS_TUNER_FI1216, banshee->vin_consumer);
@@ -4013,6 +4037,12 @@ banshee_init_common(const device_t *info, const char *fn, const int has_sgram,
         banshee_vmi_pld_reset(banshee);
         msp3405d_reset(&banshee->msp);
         msp3405d_i2c_attach(tv_bus, MSP3405D_DEFAULT_ADDRESS, &banshee->msp, banshee_vin_input_enabled, banshee);
+        /* The tuner's FM IF goes to the MSP's sound IF input. */
+        if (banshee->tuner) {
+            msp3405d_set_radio_source(&banshee->msp, banshee_radio);
+            /* And its TV sound IF: the tuned station's sound. */
+            msp3405d_set_video_source(&banshee->msp, banshee->vin_consumer);
+        }
         /* The board's audio out (MSP SCART1) goes to the sound card's line in. */
         msp3405d_audio_attach(&banshee->msp);
     }
