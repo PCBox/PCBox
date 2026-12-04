@@ -1482,13 +1482,10 @@ nuked_cqm_drv_write(uint16_t port, uint8_t val, void *priv)
     }
 }
 
-/* After the card mixed the buffer: the worker starts the next one, and
-   the emulation's samples are numbered on from where it ended. */
 static void
 nuked_cqm_drv_reset_buffer(void *priv)
 {
     nuked_cqm_drv_t *dev = (nuked_cqm_drv_t *) priv;
-    const int        req = dev->reset_req + 1;
 
     fm_worker_reset(dev->worker);
 }
