@@ -282,7 +282,7 @@ NewFloppyDialog::onCreate()
             break;
     }
 
-    QMessageBox::critical(this, tr("Unable to write file"), tr("Make sure the file is being saved to a writable directory"));
+    QMessageBox::critical(this, tr("Unable to write file"), tr("Make sure the file is being saved to a writable directory."));
     reject();
 }
 
