@@ -3165,7 +3165,7 @@ writememql(uint32_t addr, uint64_t val)
                             addr64a[i] = (uint32_t) a;
                         }
 
-                        if (addr64a[i] > 0xfffffffffULL)
+                        if (a > 0xffffffffULL)
                             return;
                     }
                 }
@@ -3209,9 +3209,10 @@ writememql(uint32_t addr, uint64_t val)
             return;
         }
 
-        addr64a[0] = mmutranslate_write(addr);
-        if (addr64a[0] > 0xfffffffffULL)
+        a = mmutranslate_write(addr);
+        if (a > 0xffffffffULL)
             return;
+        addr64a[0] = (uint32_t) a;
     }
 
     va   = addr;
