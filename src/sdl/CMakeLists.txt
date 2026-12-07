@@ -139,7 +139,7 @@ if(WIN32)
         # we include ours in 86Box.rc. We therefore need to pass the manifest
         # directly as as a source file, so the linker can use that instead.
         set_property(SOURCE ../qt/86Box-qt.rc DIRECTORY .. PROPERTY COMPILE_DEFINITIONS NO_INCLUDE_MANIFEST)
-        target_sources(86Box PRIVATE ../qt/86Box.manifest)
+        target_sources(PCBox PRIVATE ../qt/86Box.manifest)
     endif()
 
     if (MINGW)
