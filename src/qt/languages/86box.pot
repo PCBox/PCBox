@@ -5996,3 +5996,24 @@ msgstr ""
 
 msgid "FM radio"
 msgstr ""
+
+msgid "Odd raster brightness (200-line mode)"
+msgstr ""
+
+msgid "Linear interpolation (200-line graphics)"
+msgstr ""
+
+msgid "0% (black)"
+msgstr ""
+
+msgid "25%"
+msgstr ""
+
+msgid "50%"
+msgstr ""
+
+msgid "75%"
+msgstr ""
+
+msgid "100%"
+msgstr ""
