@@ -186,6 +186,26 @@
             </property>
            </widget>
           </item>
+          <item row="5" column="0">
+           <widget class="QLabel" name="labelCMS">
+            <property name="text">
+             <string>C/MS synth driver:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="1" colspan="2">
+           <widget class="QComboBox" name="comboBoxCMS">
+            <property name="maxVisibleItems">
+             <number>30</number>
+            </property>
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+           </widget>
+          </item>
           <item row="9" column="0" colspan="2">
            <widget class="QCheckBox" name="checkBoxSoundInput">
             <property name="text">
@@ -201,7 +221,13 @@
            </widget>
           </item>
           <item row="10" column="1" colspan="2">
-           <widget class="QComboBox" name="comboBoxAudioInputDevice">
+           <widget class="ElidingComboBox" name="comboBoxAudioInputDevice">
+            <property name="sizeAdjustPolicy">
+             <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+            </property>
+            <property name="minimumContentsLength">
+             <number>20</number>
+            </property>
             <property name="maxVisibleItems">
              <number>30</number>
             </property>
@@ -395,6 +421,7 @@
   <tabstop>comboBoxSoundCard4</tabstop>
   <tabstop>pushButtonConfigureSoundCard4</tabstop>
   <tabstop>comboBoxFM</tabstop>
+  <tabstop>comboBoxCMS</tabstop>
   <tabstop>checkBoxSoundInput</tabstop>
   <tabstop>comboBoxAudioInputDevice</tabstop>
   <tabstop>comboBoxAudioInputRate</tabstop>
@@ -405,6 +432,13 @@
   <tabstop>checkBoxMPU401</tabstop>
   <tabstop>pushButtonConfigureMPU401</tabstop>
  </tabstops>
+ <customwidgets>
+  <customwidget>
+   <class>ElidingComboBox</class>
+   <extends>QComboBox</extends>
+   <header>qt_elidingcombobox.hpp</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

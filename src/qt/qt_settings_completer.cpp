@@ -23,6 +23,7 @@
 #include <QLineEdit>
 #include <QStandardItemModel>
 #include <QTimer>
+#include <QProxyStyle>
 #include <utility>
 #include "qt_settings_completer.hpp"
 #ifdef Q_OS_WINDOWS
@@ -44,6 +45,7 @@ SettingsCompleter::eventFilter(QObject *watched, QEvent *event)
         if (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress || event->type() == QEvent::KeyPress) {
             activate();
             flush();
+<<<<<<< HEAD
             /* Enter in the search box is the search's, not the dialog's: the
                combo would pass it on, and OK would take it. */
             if (event->type() == QEvent::KeyPress) {
@@ -52,6 +54,11 @@ SettingsCompleter::eventFilter(QObject *watched, QEvent *event)
                     return true;
             }
         } else if (event->type() == QEvent::FocusOut && comboBoxMain->lineEdit()) {
+=======
+        else if (event->type() == QEvent::StyleChange)
+            updateSizePolicy();
+        else if (event->type() == QEvent::FocusOut && comboBoxMain->lineEdit()) {
+>>>>>>> c4bb3f25274acc31bc16f8f04ba39b4c35ac982e
             int     i    = comboBoxMain->currentIndex();
             QString name = comboBoxMain->model()->data(comboBoxMain->model()->index(i, 0), Qt::DisplayRole).toString();
             comboBoxMain->lineEdit()->setText(name);
@@ -94,7 +101,14 @@ SettingsCompleter::activate()
     completer->setCaseSensitivity(Qt::CaseInsensitive);
     completer->setMaxVisibleItems(30);
     comboBoxMain->lineEdit()->setClearButtonEnabled(true);
+<<<<<<< HEAD
     comboBoxMain->lineEdit()->installEventFilter(this);
+=======
+    horizontalSizePolicy = comboBoxMain->sizePolicy().horizontalPolicy();
+    updateSizePolicy();
+    comboBoxMain->setFocusPolicy(Qt::StrongFocus);
+    comboBoxMain->installEventFilter(this);
+>>>>>>> c4bb3f25274acc31bc16f8f04ba39b4c35ac982e
 
     connect(completer, QOverload<const QModelIndex &>::of(&QCompleter::activated), this, [this](const QModelIndex &idx) {
         int  sort_id = idx.model()->data(idx, Qt::UserRole + 1).toInt();
@@ -118,6 +132,21 @@ SettingsCompleter::activate()
             }
         }
     });
+}
+
+void
+SettingsCompleter::updateSizePolicy()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    const QStyle *style = comboBoxMain->style();
+    if (const auto *proxy = qobject_cast<const QProxyStyle *>(style))
+        style = proxy->baseStyle();
+
+    auto policy = comboBoxMain->sizePolicy();
+    policy.setHorizontalPolicy(!style->name().compare("windows11", Qt::CaseInsensitive)
+                                   ? QSizePolicy::MinimumExpanding : horizontalSizePolicy);
+    comboBoxMain->setSizePolicy(policy);
+#endif
 }
 
 SettingsCompleter::~SettingsCompleter()

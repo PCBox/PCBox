@@ -67,16 +67,15 @@ extern "C" {
 
 namespace util {
 QString
-machineDirectory()
+audioDeviceName(const QString &name)
 {
-    return cfg_path[0] ? QFileInfo(QString::fromUtf8(cfg_path)).absolutePath()
-                       : QDir(QString::fromUtf8(usr_path)).absolutePath();
-}
+    const QString prefix = QStringLiteral("OpenAL Soft on ");
+    if (name.startsWith(prefix)) {
+        //: %1 is the host device name; OpenAL Soft is a product name.
+        return QObject::tr("OpenAL Soft on %1").arg(name.mid(prefix.size()));
+    }
 
-QString
-newImagePath(const QString &name)
-{
-    return name.isEmpty() ? name : QDir(machineDirectory()).absoluteFilePath(name);
+    return name;
 }
 
 QScreen *

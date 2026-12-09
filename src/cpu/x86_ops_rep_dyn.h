@@ -247,30 +247,11 @@ k5_rep_cmps_cost(void)
                                                                                                                   \
     static int opREP_MOVSB_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         addr64 = addr64_2 = 0x00000000;                                                                           \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_movs(cpu_state.ea_seg, SRC_REG, DEST_REG, 1, REP_AMASK_##size,      \
-                                                   CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 3 : 4));  \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 1;                                                                      \
-                        SRC_REG -= run * 1;                                                                       \
-                    } else {                                                                                      \
-                        DEST_REG += run * 1;                                                                      \
-                        SRC_REG += run * 1;                                                                       \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 3 : 4);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             uint8_t temp;                                                                                         \
                                                                                                                   \
             SEG_CHECK_READ_REP(cpu_state.ea_seg);                                                                 \
@@ -313,31 +294,12 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_MOVSW_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         addr64a[0] = addr64a[1] = 0x00000000;                                                                     \
         addr64a_2[0] = addr64a_2[1] = 0x00000000;                                                                 \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_movs(cpu_state.ea_seg, SRC_REG, DEST_REG, 2, REP_AMASK_##size,      \
-                                                   CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 3 : 4));  \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 2;                                                                      \
-                        SRC_REG -= run * 2;                                                                       \
-                    } else {                                                                                      \
-                        DEST_REG += run * 2;                                                                      \
-                        SRC_REG += run * 2;                                                                       \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 3 : 4);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             uint16_t temp;                                                                                        \
                                                                                                                   \
             SEG_CHECK_READ_REP(cpu_state.ea_seg);                                                                 \
@@ -380,31 +342,12 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_MOVSL_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         addr64a[0] = addr64a[1] = addr64a[2] = addr64a[3] = 0x00000000;                                           \
         addr64a_2[0] = addr64a_2[1] = addr64a_2[2] = addr64a_2[3] = 0x00000000;                                   \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_movs(cpu_state.ea_seg, SRC_REG, DEST_REG, 4, REP_AMASK_##size,      \
-                                                   CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 3 : 4));  \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 4;                                                                      \
-                        SRC_REG -= run * 4;                                                                       \
-                    } else {                                                                                      \
-                        DEST_REG += run * 4;                                                                      \
-                        SRC_REG += run * 4;                                                                       \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 3 : 4);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             uint32_t temp;                                                                                        \
                                                                                                                   \
             SEG_CHECK_READ_REP(cpu_state.ea_seg);                                                                 \
@@ -448,27 +391,10 @@ k5_rep_cmps_cost(void)
                                                                                                                   \
     static int opREP_STOSB_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_stos(DEST_REG, 1, REP_AMASK_##size, AL, CNT_REG,                    \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 4 : 5));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 1;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 1;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 4 : 5);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
                                                                                                                   \
             SEG_CHECK_WRITE_REP(&cpu_state.seg_es);                                                               \
             CHECK_WRITE_REP(&cpu_state.seg_es, DEST_REG, DEST_REG);                                               \
@@ -494,27 +420,10 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_STOSW_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_stos(DEST_REG, 2, REP_AMASK_##size, AX, CNT_REG,                    \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 4 : 5));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 2;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 2;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 4 : 5);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
                                                                                                                   \
             SEG_CHECK_WRITE_REP(&cpu_state.seg_es);                                                               \
             CHECK_WRITE_REP(&cpu_state.seg_es, DEST_REG, DEST_REG + 1UL);                                         \
@@ -540,27 +449,10 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_STOSL_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        unsigned chunk_tries = 2;                                                                                 \
         int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                                      \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         while (CNT_REG > 0) {                                                                                     \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_stos(DEST_REG, 4, REP_AMASK_##size, EAX, CNT_REG,                   \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 4 : 5));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 4;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 4;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 4 : 5);                                                              \
-                    if (cycles < cycles_end)                                                                      \
-                        break;                                                                                    \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
                                                                                                                   \
             SEG_CHECK_WRITE_REP(&cpu_state.seg_es);                                                               \
             CHECK_WRITE_REP(&cpu_state.seg_es, DEST_REG, DEST_REG + 3UL);                                         \
@@ -676,28 +568,6 @@ k5_rep_cmps_cost(void)
         return cpu_state.abrt || smi_line;                                                                        \
     }
 
-/* SCAS already loops within one handler invocation. CMPS deliberately keeps
-   its one-comparison return to the CPU loop and only speeds up cached reads. */
-#define REP_SCAS_CHUNK(width, CNT_REG, DEST_REG, FV)                               \
-    if (chunk_tries && CNT_REG >= 8) {                                            \
-        uint32_t done = rep_scas_chunk(CNT_REG, DEST_REG,                          \
-                            sizeof(CNT_REG) == 2 ? 0xffff : UINT32_MAX,            \
-                            width, FV, cycles_end);                               \
-        if (done) {                                                              \
-            chunk_tries = 2;                                                     \
-            uint32_t delta = done * width;                                        \
-            if (cpu_state.flags & D_FLAG)                                        \
-                delta = -delta;                                                  \
-            DEST_REG += delta;                                                   \
-            CNT_REG -= done;                                                     \
-            tempz = !!ZF_SET();                                                  \
-            if (cycles < cycles_end)                                             \
-                break;                                                           \
-            continue;                                                            \
-        }                                                                        \
-        chunk_tries--;                                                           \
-    }
-
 #define REP_OPS_CMPS_SCAS(size, CNT_REG, SRC_REG, DEST_REG, FV)                                                   \
     static int opREP_CMPSB_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
@@ -705,22 +575,6 @@ k5_rep_cmps_cost(void)
         addr64 = addr64_2 = 0x00000000;                                                                           \
                                                                                                                   \
         tempz = FV;                                                                                               \
-        if ((CNT_REG > 0) && (FV == tempz) && rep_host_mode && !trap) {                                           \
-            const int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                            \
-            const uint32_t run = rep_fast_cmps(cpu_state.ea_seg, SRC_REG, DEST_REG, 1, REP_AMASK_##size, FV,      \
-                                               CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 7 : 9));      \
-            if (run) {                                                                                            \
-                if (cpu_state.flags & D_FLAG) {                                                                   \
-                    DEST_REG -= run * 1;                                                                          \
-                    SRC_REG -= run * 1;                                                                           \
-                } else {                                                                                          \
-                    DEST_REG += run * 1;                                                                          \
-                    SRC_REG += run * 1;                                                                           \
-                }                                                                                                 \
-                CNT_REG -= run;                                                                                   \
-                cycles -= run * (is486 ? 7 : 9);                                                                  \
-            }                                                                                                     \
-        }                                                                                                         \
         if ((CNT_REG > 0) && (FV == tempz)) {                                                                     \
             uint8_t temp, temp2;                                                                                  \
                                                                                                                   \
@@ -773,22 +627,6 @@ k5_rep_cmps_cost(void)
         addr64a_2[0] = addr64a_2[1] = 0x00000000;                                                                 \
                                                                                                                   \
         tempz = FV;                                                                                               \
-        if ((CNT_REG > 0) && (FV == tempz) && rep_host_mode && !trap) {                                           \
-            const int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                            \
-            const uint32_t run = rep_fast_cmps(cpu_state.ea_seg, SRC_REG, DEST_REG, 2, REP_AMASK_##size, FV,      \
-                                               CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 7 : 9));      \
-            if (run) {                                                                                            \
-                if (cpu_state.flags & D_FLAG) {                                                                   \
-                    DEST_REG -= run * 2;                                                                          \
-                    SRC_REG -= run * 2;                                                                           \
-                } else {                                                                                          \
-                    DEST_REG += run * 2;                                                                          \
-                    SRC_REG += run * 2;                                                                           \
-                }                                                                                                 \
-                CNT_REG -= run;                                                                                   \
-                cycles -= run * (is486 ? 7 : 9);                                                                  \
-            }                                                                                                     \
-        }                                                                                                         \
         if ((CNT_REG > 0) && (FV == tempz)) {                                                                     \
             uint16_t temp, temp2;                                                                                 \
                                                                                                                   \
@@ -841,22 +679,6 @@ k5_rep_cmps_cost(void)
         addr64a_2[0] = addr64a_2[1] = addr64a_2[2] = addr64a_2[3] = 0x00000000;                                   \
                                                                                                                   \
         tempz = FV;                                                                                               \
-        if ((CNT_REG > 0) && (FV == tempz) && rep_host_mode && !trap) {                                           \
-            const int cycles_end = cycles - ((is386 && cpu_use_dynarec) ? 1000 : 100);                            \
-            const uint32_t run = rep_fast_cmps(cpu_state.ea_seg, SRC_REG, DEST_REG, 4, REP_AMASK_##size, FV,      \
-                                               CNT_REG, rep_fast_budget(cycles, cycles_end, is486 ? 7 : 9));      \
-            if (run) {                                                                                            \
-                if (cpu_state.flags & D_FLAG) {                                                                   \
-                    DEST_REG -= run * 4;                                                                          \
-                    SRC_REG -= run * 4;                                                                           \
-                } else {                                                                                          \
-                    DEST_REG += run * 4;                                                                          \
-                    SRC_REG += run * 4;                                                                           \
-                }                                                                                                 \
-                CNT_REG -= run;                                                                                   \
-                cycles -= run * (is486 ? 7 : 9);                                                                  \
-            }                                                                                                     \
-        }                                                                                                         \
         if ((CNT_REG > 0) && (FV == tempz)) {                                                                     \
             uint32_t temp, temp2;                                                                                 \
                                                                                                                   \
@@ -905,27 +727,12 @@ k5_rep_cmps_cost(void)
                                                                                                                   \
     static int opREP_SCASB_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        int chunk_tries = 2;                                                                                     \
         int tempz;                                                                                                \
         int cycles_end = cycles - 1000;                                                                           \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         tempz = FV;                                                                                               \
         while ((CNT_REG > 0) && (FV == tempz)) {                                                                  \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_scas(DEST_REG, 1, REP_AMASK_##size, AL, FV, CNT_REG,                \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 5 : 8));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 1;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 1;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 5 : 8);                                                              \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             SEG_CHECK_READ_REP(&cpu_state.seg_es);                                                                \
             CHECK_READ_REP(&cpu_state.seg_es, DEST_REG, DEST_REG);                                                \
             uint8_t temp = readmemb(es, DEST_REG);                                                                \
@@ -952,27 +759,12 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_SCASW_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        int chunk_tries = 2;                                                                                     \
         int tempz;                                                                                                \
         int cycles_end = cycles - 1000;                                                                           \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         tempz = FV;                                                                                               \
         while ((CNT_REG > 0) && (FV == tempz)) {                                                                  \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_scas(DEST_REG, 2, REP_AMASK_##size, AX, FV, CNT_REG,                \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 5 : 8));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 2;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 2;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 5 : 8);                                                              \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             SEG_CHECK_READ_REP(&cpu_state.seg_es);                                                                \
             CHECK_READ_REP(&cpu_state.seg_es, DEST_REG, DEST_REG + 1UL);                                          \
             uint16_t temp = readmemw(es, DEST_REG);                                                               \
@@ -999,27 +791,12 @@ k5_rep_cmps_cost(void)
     }                                                                                                             \
     static int opREP_SCASL_##size(UNUSED(uint32_t fetchdat))                                                      \
     {                                                                                                             \
-        int chunk_tries = 2;                                                                                     \
         int tempz;                                                                                                \
         int cycles_end = cycles - 1000;                                                                           \
         if (trap)                                                                                                 \
             cycles_end = cycles + 1; /*Force the instruction to end after only one iteration when trap flag set*/ \
         tempz = FV;                                                                                               \
         while ((CNT_REG > 0) && (FV == tempz)) {                                                                  \
-            if (rep_host_mode && !trap) {                                                                         \
-                const uint32_t run = rep_fast_scas(DEST_REG, 4, REP_AMASK_##size, EAX, FV, CNT_REG,               \
-                                                   rep_fast_budget(cycles, cycles_end, is486 ? 5 : 8));           \
-                if (run) {                                                                                        \
-                    if (cpu_state.flags & D_FLAG) {                                                               \
-                        DEST_REG -= run * 4;                                                                      \
-                    } else {                                                                                      \
-                        DEST_REG += run * 4;                                                                      \
-                    }                                                                                             \
-                    CNT_REG -= run;                                                                               \
-                    cycles -= run * (is486 ? 5 : 8);                                                              \
-                    continue;                                                                                     \
-                }                                                                                                 \
-            }                                                                                                     \
             SEG_CHECK_READ_REP(&cpu_state.seg_es);                                                                \
             CHECK_READ_REP(&cpu_state.seg_es, DEST_REG, DEST_REG + 3UL);                                          \
             uint32_t temp = readmeml(es, DEST_REG);                                                               \
@@ -1047,18 +824,14 @@ k5_rep_cmps_cost(void)
 
 REP_OPS(a16, CX, SI, DI)
 REP_OPS(a32, ECX, ESI, EDI)
-#undef REP_MOVS_STOS_CHUNK
 REP_OPS_CMPS_SCAS(a16_NE, CX, SI, DI, 0)
 REP_OPS_CMPS_SCAS(a16_E, CX, SI, DI, 1)
 REP_OPS_CMPS_SCAS(a32_NE, ECX, ESI, EDI, 0)
 REP_OPS_CMPS_SCAS(a32_E, ECX, ESI, EDI, 1)
-#undef REP_SCAS_CHUNK
 
 static int
 opREPNE(uint32_t fetchdat)
 {
-    if (cpu_check_prefix_length())
-        return 1;
     fetchdat = fastreadl(cs + cpu_state.pc);
     if (cpu_state.abrt)
         return 1;
@@ -1070,6 +843,7 @@ opREPNE(uint32_t fetchdat)
         return x86_opcodes_REPNE[(fetchdat & 0xff) | cpu_state.op32](fetchdat >> 8);
     return x86_opcodes[(fetchdat & 0xff) | cpu_state.op32](fetchdat >> 8);
 }
+
 static int
 opREPNE_0f(uint32_t fetchdat)
 {
@@ -1083,11 +857,10 @@ opREPNE_0f(uint32_t fetchdat)
         return x86_opcodes_REPNE_0f[opcode | cpu_state.op32](fetchdat >> 8);
     return x86_opcodes_0f[opcode | cpu_state.op32](fetchdat >> 8);
 }
+
 static int
 opREPE(uint32_t fetchdat)
 {
-    if (cpu_check_prefix_length())
-        return 1;
     fetchdat = fastreadl(cs + cpu_state.pc);
     if (cpu_state.abrt)
         return 1;

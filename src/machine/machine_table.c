@@ -2996,7 +2996,7 @@ const machine_t machines[] = {
             .max_multi   = 0
         },
         .bus_flags = MACHINE_PC | MACHINE_BUS_PS2,
-        .flags     = MACHINE_XTA | MACHINE_UART_PRI | MACHINE_LPT_PRI,
+        .flags     = MACHINE_XTA, /* Machine has internal video: C&T 82C451 (onboard variant not yet emulated) */
         .ram       = {
             .min  = 512,
             .max  = 640,
@@ -6327,8 +6327,9 @@ const machine_t machines[] = {
         .available_flag    = MACHINE_AVAILABLE,
         .gpio_acpi_handler = NULL,
         .cpu               = {
-            .package     = CPU_PKG_286 | CPU_PKG_386SX | CPU_PKG_386DX, /* TODO: to make a specific machine type for 286/386 combo motherboards. */
-            .block       = CPU_BLOCK_NONE,
+            /* TODO: to make a specific machine type for 286/386 combo motherboards. */
+            .package     = CPU_PKG_8086 | CPU_PKG_286 | CPU_PKG_386SX | CPU_PKG_386DX,
+            .block       = CPU_BLOCK(CPU_8086),
             .min_bus     = 8000000,
             .max_bus     = 33333333,
             .min_voltage = 0,
@@ -6362,6 +6363,56 @@ const machine_t machines[] = {
         .snd_device               = NULL,
         .net_device               = NULL,
         .aliases                  = { "PC-9801VX", "PC98VX", "" }
+    },
+    /* NEC PC-9801DA: 386DX-20 (16/20 MHz switchable), C-BUS, 256 KiB ROM
+       in two EPROMs (HRC01/HRC02), software DIP switches, onboard 26K
+       sound, 2-mode 1.23 MB floppy drives. */
+    {
+        .name              = "[C-BUS] NEC PC-9801DA",
+        .internal_name     = "pc9801da",
+        .type              = MACHINE_TYPE_386DX_486,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9801da_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package     = CPU_PKG_386DX,
+            .block       = CPU_BLOCK_NONE,
+            .min_bus     = 16000000,
+            .max_bus     = 20000000,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi   = 0,
+            .max_multi   = 0
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_SOUND | MACHINE_SOUND_FIXED,
+        .ram       = {
+            .min  = 1664,
+            .max  = 15360,
+            .step = 128
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9801da_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9801da_video_device,
+        .snd_device               = &pc98_26k_internal_device,
+        .net_device               = NULL,
+        .aliases                  = { "PC-9801DA", "PC98DA", "PC-9801DA2", "" }
     },
     /* 286 machines that utilize the MCA bus */
     /* Has IBM PS/2 Type 1 KBC firmware. */
@@ -8759,7 +8810,7 @@ const machine_t machines[] = {
             /* Theoretically, this should support up to 128 MB. In practice, its BIOS seems
                to have trouble utilizing more than this amount. It does detect and test the
                full 128 MB during POST, although setup and DOS only show 64 MB. */
-            .max  = 65536, 
+            .max  = 65536,
             .step = 1024,
         },
         .nvrmask                  = 127,
@@ -10043,6 +10094,56 @@ const machine_t machines[] = {
     },
 
     /* Socket 168/1 machines */
+    /* NEC PC-9821Ap2: i486dx2, C-BUS, fixed dual-uPD7220 video.
+       CPU upgrade choices and their opt-in firmware patch are filtered in cpu.c. */
+    {
+        .name              = "[C-BUS] NEC PC-9821Ap2",
+        .internal_name     = "pc9821ap2",
+        .type              = MACHINE_TYPE_SOCKET1,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9821ap2_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package = CPU_PKG_SOCKET1,
+            .block = CPU_BLOCK_NONE,
+            .min_bus = 33333333,
+            .max_bus = 33333333,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi = 2,
+            .max_multi = 3
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_IDE | MACHINE_SOUND | MACHINE_SOUND_FIXED,
+        .ram       = {
+            .min  = 1024,
+            .max  = 65536,
+            .step = 1024
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9801bx4_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9821ap2_video_device,
+        .snd_device               = &pc98_86_internal_device,
+        .net_device               = NULL,
+        .ide_device               = &ide_pc9821ap_device,
+        .aliases                  = { "PC-9821AP2", "PC98AP2", "" }
+    },
     /* Has JetKey V5 KBC Firmware - we now have a photo of the board and its POST
        screen, so we can match JetKey V5 to 'F'. */
     {
@@ -11054,7 +11155,7 @@ const machine_t machines[] = {
         .aliases                  = { "Tulip TC38", "" }
     },
 
-    /* Has Award KBC firmware. */	
+    /* Has Award KBC firmware. */
     {
         .name              = "[ZyMOS Poach] ASUS 486/25",
         .internal_name     = "asus48625",
@@ -11101,7 +11202,7 @@ const machine_t machines[] = {
         .snd_device               = NULL,
         .net_device               = NULL,
         .aliases                  = { "" }
-    },		
+    },
     /* Has Award KBC firmware. */
     {
         .name              = "[ZyMOS Poach] ASUS ISA-486C",
@@ -13091,7 +13192,7 @@ const machine_t machines[] = {
         .bus_flags = MACHINE_PS2_VLB,
         .flags     = MACHINE_IDE | MACHINE_VIDEO,
         .ram       = {
-        /* In theory, this machine should support up to 128 MB RAM. In practice, likely 
+        /* In theory, this machine should support up to 128 MB RAM. In practice, likely
            due to a BIOS bug, it does not detect more than 64 MB at all. */
             .min  = 1024,
             .max  = 65536,
@@ -23856,7 +23957,7 @@ const machine_t machines[] = {
         .kbc_p1                   = 0x00000cf0,
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
-        .device                   = NULL,
+        .device                   = &thunderbolt_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
         .vid_device               = NULL,
@@ -25276,7 +25377,7 @@ const machine_t machines[] = {
         .gpio_acpi_handler = NULL,
         .cpu               = {
             .package     = CPU_PKG_SOCKET5_7,
-            .block       = CPU_BLOCK(CPU_Cx6x86MX),  
+            .block       = CPU_BLOCK(CPU_Cx6x86MX),
             .min_bus     = 60000000,
             .max_bus     = 100000000,
             .min_voltage = 1300,
@@ -25325,7 +25426,7 @@ const machine_t machines[] = {
         },
         .aliases                  = { "" }
     },
-   /* Is the exact same as the Matsonic MS6260S. Has the ALi M1543C southbridge 
+   /* Is the exact same as the Matsonic MS6260S. Has the ALi M1543C southbridge
       with on-chip KBC. */
     {
         .name              = "[ALi ALADDiN V] PC Chips M579",
@@ -28155,7 +28256,7 @@ const machine_t machines[] = {
         .kbc_p1                   = 0x00000cf0,
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
-        .device                   = NULL,
+        .device                   = &p6i440e2_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
         .vid_device               = NULL,
@@ -28297,8 +28398,8 @@ const machine_t machines[] = {
         },
         .aliases                  = { "" }
     },
-    /* Has a Winbond W83977EF Super I/O chip with on-chip KBC with AMIKey-2 KBC
-       firmware and an on-board HighPoint HPT370 IDE controller. */
+    /* The second revision of the ABit AB-BE6-II machine has an
+       HighPoint HPT370 onboard instead. */
     {
         .name              = "[i440BX] ABIT AB-BE6-II (Rev. 1.2/2.0)",
         .internal_name     = "be6ii_12_20",
@@ -28345,7 +28446,7 @@ const machine_t machines[] = {
         .snd_device               = NULL,
         .net_device               = NULL,
         .ide_device               = &ide_hpt370_ter_qua_onboard_device,
-        .aliases                  = { "" }
+        .aliases                  = { "ABIT AB-BE6-II (RAID)", "" }
     },
     /* Has a Winbond W83977EF Super I/O chip with on-chip KBC with AMIKey-2 KBC
        firmware. */
@@ -30064,8 +30165,8 @@ const machine_t machines[] = {
         .bus_flags = MACHINE_PS2_NOISA | MACHINE_BUS_USB,
         .flags     = MACHINE_IDE_DUAL | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_UART_PRI | MACHINE_UART_SEC | MACHINE_LPT_PRI,
         .ram       = {
-        /* In theory, this machine should support up to 2 GB RAM. However, due to a BIOS bug, 
-           the machine counts exactly 2048 MB RAM as 0 MB in the POST screen, while MS-DOS 
+        /* In theory, this machine should support up to 2 GB RAM. However, due to a BIOS bug,
+           the machine counts exactly 2048 MB RAM as 0 MB in the POST screen, while MS-DOS
            incorrectly detects 4 GB RAM, hence the max. size is reduced to the best realistically
            best possible size, which would be 512+512+512+256 MB sticks for approx. 1.75 GB */
             .min  = 16384,
@@ -30983,21 +31084,7 @@ const machine_t machines[] = {
         .fdc_device               = NULL,
         .vid_device               = NULL,
         .snd_device               = NULL,
-        .net_device               = NULL, 
-        .pci_flags                = PCI_CONFIG_TYPE_1,
-        .slot_layout              = (const machine_slot_t[]) {
-            MSLOT_PCI(0x00, PCI_CARD_NORTHBRIDGE, 0, 0, 0, 0),
-            MSLOT_BRIDGE(0x07, PCI_CARD_SOUTHBRIDGE, 1, 2, 3, 4, machine_bus_isa),
-            MSLOT_PCI(0x08, PCI_CARD_VIDEO, 1, 2, 3, 4), /* not yet implemented */
-            MSLOT_PCI(0x09, PCI_CARD_NORMAL, 4, 1, 2, 3),
-            MSLOT_PCI(0x0A, PCI_CARD_NORMAL, 3, 4, 1, 2),
-            MSLOT_PCI(0x0B, PCI_CARD_NORMAL, 2, 3, 4, 1),
-            MSLOT_PCI(0x10, PCI_CARD_NORMAL, 4, 1, 2, 3),
-            MSLOT_PCI(0x12, PCI_CARD_NORMAL, 3, 4, 1, 2),
-            MSLOT_PCI(0x14, PCI_CARD_NORMAL, 2, 3, 4, 1),
-            MSLOT_BRIDGE(0x01, PCI_CARD_AGPBRIDGE, 1, 2, 3, 4, machine_bus_agp),
-            MSLOT_END
-        },
+        .net_device               = NULL,
         .aliases                  = { "" }
     },
 
