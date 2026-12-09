@@ -744,11 +744,20 @@ msgstr "FLOAT32-Wiedergabe benutzen"
 msgid "FM synth driver:"
 msgstr "FM-Synth-Treiber:"
 
+msgid "C/MS synth driver:"
+msgstr ""
+
 msgid "Nuked (more accurate)"
 msgstr "Nuked (genauer)"
 
 msgid "YMFM (faster)"
 msgstr "YMFM (schneller)"
+
+msgid "SAASound (more accurate)"
+msgstr ""
+
+msgid "Legacy"
+msgstr ""
 
 msgid "FM Radio Stations"
 msgstr ""
@@ -1674,6 +1683,24 @@ msgid "Advanced"
 msgstr ""
 
 msgid "Compatibility"
+msgstr ""
+
+msgid "Host keyboard mapping"
+msgstr ""
+
+msgid "PC-98 key positions"
+msgstr ""
+
+msgid "US ANSI symbols (PC-98 keymap)"
+msgstr ""
+
+msgid "US ANSI symbols (Plamo Linux)"
+msgstr ""
+
+msgid "Initialize memory switch on boot (SW3)"
+msgstr ""
+
+msgid "Onboard 26K sound (SW7)"
 msgstr ""
 
 msgid "Floppy port switching (SW3-1)"
@@ -4080,6 +4107,15 @@ msgstr "Audio-Ausgabegerät:"
 msgid "System Default"
 msgstr "Systemstandard"
 
+msgid "Resampler:"
+msgstr "Resampler:"
+
+msgid "fastest, lowest quality"
+msgstr "am schnellsten, niedrigste Qualität"
+
+msgid "slowest, best quality"
+msgstr "am langsamsten, beste Qualität"
+
 msgid "Unable to open image or folder \"%s\"."
 msgstr "Das Abbild oder der Ordner \"%s\" kann nicht geöffnet werden."
 
@@ -6034,4 +6070,76 @@ msgid "PC-1 (31250 bps, NEC PC-9800)"
 msgstr ""
 
 msgid "PC-2 (38400 bps, IBM PC/AT)"
+msgstr ""
+
+msgid "PC-9861K serial board"
+msgstr ""
+
+msgid "Channel 2 (COM2) interrupt"
+msgstr ""
+
+msgid "Channel 2 (COM2) bit rate"
+msgstr ""
+
+msgid "Channel 3 (COM3) interrupt"
+msgstr ""
+
+msgid "Channel 3 (COM3) bit rate"
+msgstr ""
+
+msgid "INT0 (IRQ 3)"
+msgstr ""
+
+msgid "INT1 (IRQ 5)"
+msgstr ""
+
+msgid "INT2 (IRQ 6)"
+msgstr ""
+
+msgid "INT3 (IRQ 9)"
+msgstr ""
+
+msgid "INT41 (IRQ 10)"
+msgstr ""
+
+msgid "INT5 (IRQ 12)"
+msgstr ""
+
+msgid "INT6 (IRQ 13)"
+msgstr ""
+
+msgid "75 bps"
+msgstr ""
+
+msgid "150 bps"
+msgstr ""
+
+msgid "300 bps"
+msgstr ""
+
+msgid "600 bps"
+msgstr ""
+
+msgid "1200 bps"
+msgstr ""
+
+msgid "2400 bps"
+msgstr ""
+
+msgid "4800 bps"
+msgstr ""
+
+msgid "9600 bps"
+msgstr ""
+
+msgid "19200 bps"
+msgstr ""
+
+msgid "38400 bps"
+msgstr ""
+
+msgid "PC-98 Window Accelerator Board"
+msgstr ""
+
+msgid "NEC Window Accelerator Board B3 (PC-9801-96)"
 msgstr ""

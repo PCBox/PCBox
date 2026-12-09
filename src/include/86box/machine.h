@@ -589,6 +589,7 @@ extern int             machine_pc9801da_init(const machine_t *);
 #ifdef EMU_DEVICE_H
 extern const device_t pc9801vx_device;
 extern const device_t pc9801bx4_device;
+extern const device_t pc9821ap2_device;
 extern const device_t pc9801da_device;
 #endif
 extern void            machine_common_init_ex(const machine_t *, uint32_t flags);
@@ -950,6 +951,7 @@ extern int             machine_at_valuepoint433_init(const machine_t *);
 /* VLSI 82C480 */
 extern int             machine_at_monsoon_init(const machine_t *);
 extern int             machine_at_martin_init(const machine_t *);
+extern int             machine_at_martin_scsi_init(const machine_t *);
 
 /* VLSI 82C486 */
 extern int             machine_at_sensation2_init(const machine_t *);
