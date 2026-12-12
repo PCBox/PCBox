@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-09 13:21+0000\n"
+"PO-Revision-Date: 2026-12-11 01:00+0000\n"
 "Last-Translator: Nelson Kerber Hennemann Filho <nelsonhf@outlook.com>\n"
 "Language-Team: Portuguese (Brazil) <https://weblate.86box.net/projects/86box/"
 "86box/pt_BR/>\n"
@@ -184,8 +184,8 @@ msgstr "Alterar contraste para exibição monocromática"
 msgid "Disable pixel and line doubling"
 msgstr "Desativar a duplicação de pixels e linhas"
 
-msgid "Video capture card"
-msgstr "Placa de captura de vídeo"
+msgid "Video capture card:"
+msgstr "Placa de captura de vídeo:"
 
 msgid "Video input"
 msgstr "Entrada de vídeo"
@@ -639,6 +639,12 @@ msgstr "Vídeo:"
 msgid "Video #2:"
 msgstr "Vídeo nº 2:"
 
+msgid "Video #3:"
+msgstr "Vídeo nº 3:"
+
+msgid "Video #4:"
+msgstr "Vídeo nº 4:"
+
 msgid "Monitor"
 msgstr "Monitor"
 
@@ -748,7 +754,7 @@ msgid "FM synth driver:"
 msgstr "Driver de sintetizador FM:"
 
 msgid "C/MS synth driver:"
-msgstr "Driver de sintetizador C/MS"
+msgstr "Driver de sintetizador C/MS:"
 
 msgid "Nuked (more accurate)"
 msgstr "Nuked (mais preciso)"
@@ -846,37 +852,37 @@ msgstr "Interface MKE/Panasonic (Creative)"
 msgid "IDE controller"
 msgstr "Controlador IDE"
 
-msgid "IDE Controller (Dual-Channel)"
-msgstr "Controlador IDE (Duplo-Canal)"
+msgid "IDE controller (dual-channel)"
+msgstr "Controlador IDE (duplo-canal)"
 
-msgid "PC/AT IDE Controller"
+msgid "PC/AT IDE controller"
 msgstr "Controlador PC/AT IDE"
 
-msgid "PC/AT IDE Controller (Dual-Channel)"
-msgstr "Controlador PC/AT IDE (Duplo-Canal)"
+msgid "PC/AT IDE controller (dual-channel)"
+msgstr "Controlador PC/AT IDE (duplo-canal)"
 
-msgid "PC/AT XTIDE (Primary Only)"
-msgstr "PC/AT XTIDE (Apenas Primário)"
+msgid "PC/AT XTIDE (primary only)"
+msgstr "PC/AT XTIDE (apenas primário)"
 
-msgid "PS/2 AT XTIDE (1.1.5) (Primary Only)"
-msgstr "PS/2 AT XTIDE (1.1.5) (Apenas Primário)"
+msgid "PS/2 AT XTIDE (1.1.5) (primary only)"
+msgstr "PS/2 AT XTIDE (1.1.5) (apenas primário)"
 
-msgid "CMD PCI-0646 (Tertiary and Quaternary)"
-msgstr "CMD PCI-0646 (Terciário e Quaternário)"
+msgid "CMD PCI-0646 (tertiary and quaternary)"
+msgstr "CMD PCI-0646 (terciário e quaternário)"
 
-msgid "CMD PCI-0648 (Tertiary and Quaternary)"
-msgstr "CMD PCI-0648 (Terciário e Quaternário)"
+msgid "CMD PCI-0648 (tertiary and quaternary)"
+msgstr "CMD PCI-0648 (terciário e quaternário)"
 
-msgid "CMD PCI-0649 (Tertiary and Quaternary)"
-msgstr "CMD PCI-0649 (Terciário e Quaternário)"
+msgid "CMD PCI-0649 (tertiary and quaternary)"
+msgstr "CMD PCI-0649 (terciário e quaternário)"
 
-msgid "McIDE Controller"
+msgid "McIDE controller"
 msgstr "Controlador McIDE"
 
-msgid "Tertiary IDE Controller"
+msgid "Tertiary IDE controller"
 msgstr "Controlador IDE terciário"
 
-msgid "Quaternary IDE Controller"
+msgid "Quaternary IDE controller"
 msgstr "Controlador IDE quaternário"
 
 msgid "Hard disk controllers"
@@ -1710,6 +1716,9 @@ msgstr "Inicializa a chave de memória no boot (SW3)"
 
 msgid "Onboard 26K sound (SW7)"
 msgstr "Som integrado 26K (SW7)"
+
+msgid "Onboard: %1"
+msgstr "Integrado: %1"
 
 msgid "Floppy port switching (SW3-1)"
 msgstr "Chaveamento de porta de disquete (SW3-1)"
@@ -3072,6 +3081,27 @@ msgstr "Módulo surround"
 
 msgid "SB Address"
 msgstr "Endereço da SB"
+
+msgid "SB Address (SW1-3)"
+msgstr "Endereço SB (SW1-3)"
+
+msgid "SB IRQ (SW4-5)"
+msgstr "IRQ SB (SW4-5)"
+
+msgid "Initial DMA"
+msgstr "DMA inicial"
+
+msgid "Enable OPN (SW6, JP4/JP5)"
+msgstr "Habilita OPN (SW6, JP4/JP5)"
+
+msgid "OPN Address (SW7)"
+msgstr "Endereço OPN (SW7)"
+
+msgid "OPN IRQ (SW8-9)"
+msgstr "IRQ OPN (SW8-9)"
+
+msgid "Enable ASP (JP2/JP3)"
+msgstr "Habilita ASP (JP2/JP3)"
 
 msgid "Adlib Address"
 msgstr "Endereço da Adlib"
@@ -5161,9 +5191,6 @@ msgstr "Deixe em branco para encontrar o FFmpeg no PATH do sistema."
 msgid "Executables"
 msgstr "Executáveis"
 
-msgid "Audio backend:"
-msgstr "Backend de áudio:"
-
 msgid "Host bridge"
 msgstr "Ponte de host"
 
@@ -5501,58 +5528,58 @@ msgid "LCP address/control field compression (ACFC)"
 msgstr ""
 
 msgid "Disabled (always send 2-byte header 0xFF03)"
-msgstr ""
+msgstr "Desabilitado (sempre envie cabeçalho de 2 bytes 0xFF03)"
 
 msgid "Offer ACFC"
-msgstr ""
+msgstr "Oferecer ACFC"
 
 msgid "Require ACFC"
-msgstr ""
+msgstr "Requerir ACFC"
 
 msgid "LCP protocol field compression (PFC)"
 msgstr ""
 
 msgid "Disabled (always send 2-byte protocol ID)"
-msgstr ""
+msgstr "Desabilitado (sempre enviar ID do protocolo de 2 bytes)"
 
 msgid "Offer PFC (compress 0x0021 to 0x21)"
-msgstr ""
+msgstr "Oferecer PFC (comprimir 0x0021 para 0x21)"
 
 msgid "Require PFC"
-msgstr ""
+msgstr "Requerer PFC"
 
 msgid "IPCP DNS/WINS information delivery"
 msgstr ""
 
 msgid "Don't supply name servers"
-msgstr ""
+msgstr "Não fornecer servidores de nomes"
 
 msgid "Offer primary/secondary DNS & WINS"
-msgstr ""
+msgstr "Oferecer DNS & WINS primário/secundário"
 
 msgid "Require client to accept primary/secondary DNS & WINS"
-msgstr ""
+msgstr "Requerir que o cliente aceite o DNS & WINS primário/secundário"
 
 msgid "PPP Numbered-Mode (RFC 1663 reliable link)"
 msgstr ""
 
 msgid "Automatic (when the peer asks)"
-msgstr ""
+msgstr "Automático (quando o par perguntar)"
 
 msgid "Enabled (request and accept)"
-msgstr ""
+msgstr "Habilitado (solicitar e aceitar)"
 
 msgid "PPP Numbered-Mode window"
 msgstr ""
 
 msgid "1 frame (modulo 8)"
-msgstr ""
+msgstr "1 quadro (módulo 8)"
 
 msgid "3 frames (modulo 8)"
-msgstr ""
+msgstr "3 quadros (módulo 8)"
 
 msgid "7 frames (modulo 8)"
-msgstr ""
+msgstr "7 quadros (módulo 8)"
 
 msgid "PPP Self-Describing-Pad (RFC 1570)"
 msgstr ""
@@ -5576,22 +5603,22 @@ msgid "PPP Link Quality Monitoring (RFC 1989)"
 msgstr ""
 
 msgid "Report when the peer asks"
-msgstr ""
+msgstr "Reportar quando o par perguntar"
 
 msgid "Request and report"
-msgstr ""
+msgstr "Solicitar e reportar"
 
 msgid "PPP FCS-Alternatives (32-bit FCS)"
 msgstr ""
 
 msgid "Disabled (16-bit FCS)"
-msgstr ""
+msgstr "Desabilitado (FCS de 16 bits)"
 
 msgid "Accept when the peer asks"
-msgstr ""
+msgstr "Aceitar quando o par perguntar"
 
 msgid "Offer 32-bit FCS"
-msgstr ""
+msgstr "Oferecer FCS de 32 bits"
 
 msgid "PPP Compound-Frames (RFC 1570, receive)"
 msgstr ""
@@ -5621,7 +5648,7 @@ msgid "Point"
 msgstr ""
 
 msgid "Suppressed"
-msgstr ""
+msgstr "Suprimido"
 
 msgid "Switch stream"
 msgstr ""
@@ -5630,7 +5657,7 @@ msgid "Stream"
 msgstr ""
 
 msgid "Remote request"
-msgstr ""
+msgstr "Requisição remota"
 
 msgid "Origin type (DS1-6)"
 msgstr "Tipo de origem (DS1-6)"
@@ -6026,7 +6053,7 @@ msgid "Scenic/MX2 video digitizer"
 msgstr "Digitalizador de vídeo Scenic/MX2"
 
 msgid "Direct LPB input"
-msgstr ""
+msgstr "Entrada direta LPB"
 
 msgid "Video input digitizer"
 msgstr "Digitalizador de entrada de vídeo"
@@ -6082,9 +6109,6 @@ msgstr "Interpolação linear (gráficos de 200 linhas)"
 msgid "0% (black)"
 msgstr "0% (preto)"
 
-msgid "OpenAL Soft on %1"
-msgstr "Soft OpenAL em %1"
-
 msgid "Hardware Monitor"
 msgstr "Monitor de Hardware"
 
@@ -6112,68 +6136,41 @@ msgstr "Placa serial PC-9861K"
 msgid "Channel 2 (COM2) interrupt"
 msgstr "Interrupção do canal 2 (COM2)"
 
-msgid "Channel 2 (COM2) bit rate"
-msgstr "Taxa de bits do canal 2 (COM2)"
+msgid "Channel 2 (COM2) bit rate (bps)"
+msgstr "Taxa de bits do canal 2 (COM2) (bps)"
 
 msgid "Channel 3 (COM3) interrupt"
 msgstr "Interrupção do canal 3 (COM3)"
 
-msgid "Channel 3 (COM3) bit rate"
-msgstr "Taxa de bits do canal 3 (COM3)"
-
-msgid "INT0 (IRQ 3)"
-msgstr "INT0 (IRQ 3)"
-
-msgid "INT1 (IRQ 5)"
-msgstr "INT1 (IRQ 5)"
-
-msgid "INT2 (IRQ 6)"
-msgstr "INT2 (IRQ 6)"
-
-msgid "INT3 (IRQ 9)"
-msgstr "INT3 (IRQ 9)"
-
-msgid "INT41 (IRQ 10)"
-msgstr "INT41 (IRQ 10)"
-
-msgid "INT5 (IRQ 12)"
-msgstr "INT5 (IRQ 12)"
-
-msgid "INT6 (IRQ 13)"
-msgstr "INT6 (IRQ 13)"
-
-msgid "75 bps"
-msgstr "75 bps"
-
-msgid "150 bps"
-msgstr "150 bps"
-
-msgid "300 bps"
-msgstr "300 bps"
-
-msgid "600 bps"
-msgstr "600 bps"
-
-msgid "1200 bps"
-msgstr "1200 bps"
-
-msgid "2400 bps"
-msgstr "2400 bps"
-
-msgid "4800 bps"
-msgstr "4800 bps"
-
-msgid "9600 bps"
-msgstr "9600 bps"
-
-msgid "19200 bps"
-msgstr "19200 bps"
-
-msgid "38400 bps"
-msgstr "38400 bps"
+msgid "Channel 3 (COM3) bit rate (bps)"
+msgstr "Taxa de bits do canal 3 (COM3) (bps)"
 
 msgid "PC-98 Window Accelerator Board"
 msgstr "PC-98 Window Accelerator Board"
 
-msgid "NEC Window Accelerator Board B3 (PC-9801-96)"
-msgstr "NEC Window Accelerator Board B3 (PC-9801-96)"
+msgid "[C-BUS] NEC Window Accelerator Board B (PC-9801-85, S3 86c928)"
+msgstr "[C-BUS] NEC Window Accelerator Board B (PC-9801-85, S3 86c928)"
+
+msgid "[C-BUS] NEC Window Accelerator Board B3 (PC-9801-96, Cirrus Logic GD5428)"
+msgstr "[C-BUS] NEC Window Accelerator Board B3 (PC-9801-96, Cirrus Logic GD5428)"
+
+msgid "[MATE Local] NEC Window Accelerator Board A2 (PC-9821A-E11, Matrox MGA-II)"
+msgstr "[MATE Local] NEC Window Accelerator Board A2 (PC-9821A-E11, Matrox MGA-II)"
+
+msgid "B3 VRAM window address (SW1-1, SW1-2)"
+msgstr ""
+
+msgid "OPN timer flag compatibility"
+msgstr "Compatibilidade com a flag de timer OPN"
+
+msgid "TFTP folder:"
+msgstr "Pasta TFTP:"
+
+msgid "Boot file:"
+msgstr "Arquivo de boot:"
+
+msgid "Select TFTP folder"
+msgstr "Selecione a pasta TFTP"
+
+msgid "Select boot file"
+msgstr "Selecione o arquivo de boot"

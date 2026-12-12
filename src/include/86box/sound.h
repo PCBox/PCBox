@@ -57,23 +57,13 @@ typedef struct _sound_backend_ {
     const char *(*get_resamplers)(int *default_index);
 } sound_backend_t;
 
-extern const sound_backend_t sound_backend_audio4;
 extern const sound_backend_t sound_backend_openal;
-extern const sound_backend_t sound_backend_xaudio2;
-extern const sound_backend_t sound_backend_sndio;
 
-extern int                   sound_backend_current;
-
-extern int                   sound_backend_get_count(void);
-extern const char *          sound_backend_get_name(int backend);
-extern const char *          sound_backend_get_internal_name(int backend);
-extern int                   sound_backend_get_from_internal_name(const char *s);
-extern int                   sound_backend_get_default(void);
-extern const char *          sound_backend_get_output_devices_of(int backend);
-extern const char *          sound_backend_get_input_devices_of(int backend);
-extern int                   sound_backend_get_supported_rates_of(int backend, const char *device_name,
-                                                                  int *rates_out, int max_rates);
-extern const char *          sound_backend_get_resamplers_of(int backend, int *default_index);
+extern const char *          sound_backend_get_output_devices(void);
+extern const char *          sound_backend_get_input_devices(void);
+extern int                   sound_backend_get_supported_rates(const char *device_name,
+                                                               int *rates_out, int max_rates);
+extern const char *          sound_backend_get_resamplers(int *default_index);
 
 extern void                  sound_backend_give_buffer(void *src, const void *buf,
                                                        int size, int gain);
@@ -479,12 +469,15 @@ extern const device_t speaker_pc98_device;
 
 /* PC-98 C-BUS sound boards. */
 extern const device_t sb_16_ct2720_device;
+extern const device_t pc98_14_device;
 extern const device_t pc98_26k_device;
 extern const device_t pc98_26k_internal_device;
 extern void pc98_26k_set_internal_irq(int level);
 extern void pc98_26k_set_internal_bios(int enable);
 extern const device_t pc98_86_device;
 extern const device_t pc98_86_internal_device;
+extern const device_t pc98_pcm_internal_device; /* PC-9801BX4/PC-9821Xe10 built-in CS4231 */
+extern int            pc98_pcm_internal_claims_port(uint16_t port);
 extern const device_t pc98_speakboard_device;
 extern const device_t pc98_sparkboard_device;
 

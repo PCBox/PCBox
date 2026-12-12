@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-09 14:29+0000\n"
+"PO-Revision-Date: 2026-12-11 01:03+0000\n"
 "Last-Translator: BlueRain-debug <bluerain.debug@gmail.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://weblate.86box.net/"
 "projects/86box/86box/zh_Hans/>\n"
@@ -143,10 +143,10 @@ msgid "4:3 Integer scale (&vertical)"
 msgstr "4:3 整数缩放（垂直方向）(&V)"
 
 msgid "Inverted VGA monitor"
-msgstr "VGA 显示器反色显示"
+msgstr "VGA 显示器反色"
 
 msgid "VGA screen type:"
-msgstr "VGA 屏幕类型:"
+msgstr "VGA 显示器类型:"
 
 msgid "RGB Color"
 msgstr "RGB 彩色"
@@ -170,7 +170,7 @@ msgid "White monitor"
 msgstr "白色单色显示器"
 
 msgid "Grayscale conversion type:"
-msgstr "灰度转换类型:"
+msgstr "灰度转换方式:"
 
 msgid "Average"
 msgstr "平均"
@@ -179,13 +179,13 @@ msgid "Overscan"
 msgstr "过扫描"
 
 msgid "Change contrast for monochrome display"
-msgstr "更改单色显示对比度"
+msgstr "调整单色显示对比度"
 
 msgid "Disable pixel and line doubling"
-msgstr "禁用像素和行倍增"
+msgstr "禁用像素与行倍增"
 
-msgid "Video capture card"
-msgstr "视频采集卡"
+msgid "Video capture card:"
+msgstr "视频采集卡:"
 
 msgid "Video input"
 msgstr "视频输入"
@@ -643,6 +643,12 @@ msgstr "显卡:"
 msgid "Video #2:"
 msgstr "显卡 #2:"
 
+msgid "Video #3:"
+msgstr "显卡 #3:"
+
+msgid "Video #4:"
+msgstr "显卡 #4:"
+
 msgid "Monitor"
 msgstr "显示器"
 
@@ -765,14 +771,14 @@ msgid "SAASound (more accurate)"
 msgstr "SAASound (更准确)"
 
 msgid "Legacy"
-msgstr "旧版"
+msgstr "旧版核心"
 
 msgid "FM Radio Stations"
 msgstr "FM 广播电台"
 
 msgid "Stations broadcast to the emulated FM tuners of this machine. Audio files and network streams are decoded with FFmpeg (set in the video input settings)."
-msgstr "广播电台的信号会送入本机模拟的 FM 调谐器。音频文件和网络推流由 FFmpeg "
-"解码(在视频输入设置中配置)。"
+msgstr "电台信号会送入本机模拟的 FM 调谐器。音频文件与网络串流由 FFmpeg 解码 (在 "
+"\"视频输入\" 设置中配置)。"
 
 msgid "Frequency (MHz)"
 msgstr "频率 (单位 MHz)"
@@ -851,37 +857,37 @@ msgstr "松下接口 (创新科技)"
 msgid "IDE controller"
 msgstr "IDE 控制器"
 
-msgid "IDE Controller (Dual-Channel)"
+msgid "IDE controller (dual-channel)"
 msgstr "IDE 控制器 (双通道)"
 
-msgid "PC/AT IDE Controller"
+msgid "PC/AT IDE controller"
 msgstr "PC/AT IDE 控制器"
 
-msgid "PC/AT IDE Controller (Dual-Channel)"
+msgid "PC/AT IDE controller (dual-channel)"
 msgstr "PC/AT IDE 控制器 (双通道)"
 
-msgid "PC/AT XTIDE (Primary Only)"
+msgid "PC/AT XTIDE (primary only)"
 msgstr "PC/AT XTIDE (仅主通道)"
 
-msgid "PS/2 AT XTIDE (1.1.5) (Primary Only)"
+msgid "PS/2 AT XTIDE (1.1.5) (primary only)"
 msgstr "PS/2 AT XTIDE (1.1.5) (仅主通道)"
 
-msgid "CMD PCI-0646 (Tertiary and Quaternary)"
+msgid "CMD PCI-0646 (tertiary and quaternary)"
 msgstr "CMD PCI-0646 (第三和第四控制器)"
 
-msgid "CMD PCI-0648 (Tertiary and Quaternary)"
+msgid "CMD PCI-0648 (tertiary and quaternary)"
 msgstr "CMD PCI-0648 (第三和第四控制器)"
 
-msgid "CMD PCI-0649 (Tertiary and Quaternary)"
+msgid "CMD PCI-0649 (tertiary and quaternary)"
 msgstr "CMD PCI-0649 (第三和第四控制器)"
 
-msgid "McIDE Controller"
+msgid "McIDE controller"
 msgstr "McIDE 控制器"
 
-msgid "Tertiary IDE Controller"
+msgid "Tertiary IDE controller"
 msgstr "第三 IDE 控制器"
 
-msgid "Quaternary IDE Controller"
+msgid "Quaternary IDE controller"
 msgstr "第四 IDE 控制器"
 
 msgid "Hard disk controllers"
@@ -3108,6 +3114,27 @@ msgstr "环绕声模块"
 msgid "SB Address"
 msgstr "Sound Blaster 地址"
 
+msgid "SB Address (SW1-3)"
+msgstr "SB 地址 (SW1-3)"
+
+msgid "SB IRQ (SW4-5)"
+msgstr "SB IRQ (SW4-5)"
+
+msgid "Initial DMA"
+msgstr "初始 DMA"
+
+msgid "Enable OPN (SW6, JP4/JP5)"
+msgstr "启用 OPN (SW6, JP4/JP5)"
+
+msgid "OPN Address (SW7)"
+msgstr "OPN 地址 (SW7)"
+
+msgid "OPN IRQ (SW8-9)"
+msgstr "OPN IRQ (SW8-9)"
+
+msgid "Enable ASP (JP2/JP3)"
+msgstr "启用 ASP (JP2/JP3)"
+
 msgid "Adlib Address"
 msgstr "AdLib 地址"
 
@@ -5228,9 +5255,6 @@ msgstr "留空则从系统 PATH 中查找 FFmpeg。"
 msgid "Executables"
 msgstr "可执行文件"
 
-msgid "Audio backend:"
-msgstr "音频后端:"
-
 msgid "Host bridge"
 msgstr "主桥"
 
@@ -6149,9 +6173,6 @@ msgstr "线性插值 (200 行图形模式)"
 msgid "0% (black)"
 msgstr "0% (黑)"
 
-msgid "OpenAL Soft on %1"
-msgstr "%1 上的 OpenAL Soft"
-
 msgid "Hardware Monitor"
 msgstr "硬件监视器"
 
@@ -6179,68 +6200,41 @@ msgstr "PC-9861K 串口板"
 msgid "Channel 2 (COM2) interrupt"
 msgstr "通道 2 (COM2) 中断"
 
-msgid "Channel 2 (COM2) bit rate"
-msgstr "通道 2 (COM2) 比特率"
+msgid "Channel 2 (COM2) bit rate (bps)"
+msgstr "通道 2 (COM2) 比特率 (bps)"
 
 msgid "Channel 3 (COM3) interrupt"
 msgstr "通道 3 (COM3) 中断"
 
-msgid "Channel 3 (COM3) bit rate"
-msgstr "通道 3 (COM3) 比特率"
-
-msgid "INT0 (IRQ 3)"
-msgstr "INT0 (IRQ 3)"
-
-msgid "INT1 (IRQ 5)"
-msgstr "INT1 (IRQ 5)"
-
-msgid "INT2 (IRQ 6)"
-msgstr "INT2 (IRQ 6)"
-
-msgid "INT3 (IRQ 9)"
-msgstr "INT3 (IRQ 9)"
-
-msgid "INT41 (IRQ 10)"
-msgstr "INT41 (IRQ 10)"
-
-msgid "INT5 (IRQ 12)"
-msgstr "INT5 (IRQ 12)"
-
-msgid "INT6 (IRQ 13)"
-msgstr "INT6 (IRQ 13)"
-
-msgid "75 bps"
-msgstr "75 bps"
-
-msgid "150 bps"
-msgstr "150 bps"
-
-msgid "300 bps"
-msgstr "300 bps"
-
-msgid "600 bps"
-msgstr "600 bps"
-
-msgid "1200 bps"
-msgstr "1200 bps"
-
-msgid "2400 bps"
-msgstr "2400 bps"
-
-msgid "4800 bps"
-msgstr "4800 bps"
-
-msgid "9600 bps"
-msgstr "9600 bps"
-
-msgid "19200 bps"
-msgstr "19200 bps"
-
-msgid "38400 bps"
-msgstr "38400 bps"
+msgid "Channel 3 (COM3) bit rate (bps)"
+msgstr "通道 3 (COM3) 比特率 (bps)"
 
 msgid "PC-98 Window Accelerator Board"
-msgstr "PC-98 窗口加速板"
+msgstr "PC-98 窗口加速卡"
 
-msgid "NEC Window Accelerator Board B3 (PC-9801-96)"
-msgstr "NEC 窗口加速板 B3 (PC-9801-96)"
+msgid "[C-BUS] NEC Window Accelerator Board B (PC-9801-85, S3 86c928)"
+msgstr "[C-BUS] NEC 窗口加速卡 B (PC-9801-85, S3 86c928)"
+
+msgid "[C-BUS] NEC Window Accelerator Board B3 (PC-9801-96, Cirrus Logic GD5428)"
+msgstr "[C-BUS] NEC 窗口加速卡 B3 (PC-9801-96, Cirrus Logic GD5428)"
+
+msgid "[MATE Local] NEC Window Accelerator Board A2 (PC-9821A-E11, Matrox MGA-II)"
+msgstr "[MATE Local] NEC 窗口加速卡 A2 (PC-9821A-E11, Matrox MGA-II)"
+
+msgid "B3 VRAM window address (SW1-1, SW1-2)"
+msgstr "B3 显存窗口地址 (SW1-1、SW1-2)"
+
+msgid "OPN timer flag compatibility"
+msgstr "OPN 定时器标志兼容模式"
+
+msgid "TFTP folder:"
+msgstr "TFTP 文件夹:"
+
+msgid "Boot file:"
+msgstr "引导文件:"
+
+msgid "Select TFTP folder"
+msgstr "选择 TFTP 文件夹"
+
+msgid "Select boot file"
+msgstr "选择引导文件"

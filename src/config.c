@@ -232,12 +232,6 @@ load_global_sound(void)
     ini_section_t cat = ini_find_section(global, "Sound");
     char         *p;
 
-    p = ini_section_get_string(cat, "sound_backend", "");
-    if (p[0] == '\0')
-        sound_backend_current = sound_backend_get_default();
-    else
-        sound_backend_current = sound_backend_get_from_internal_name(p);
-
     p = ini_section_get_string(cat, "sound_output_device", "");
     strncpy(sound_output_device, p, sizeof(sound_output_device) - 1);
     sound_output_device[sizeof(sound_output_device) - 1] = '\0';
@@ -1430,6 +1424,17 @@ load_network(void)
 
         sprintf(temp, "net_%02i_slirp_8023_rx", c + 1);
         nc->slirp_8023_rx = (nc->net_type == NET_TYPE_SLIRP) && ini_section_get_int(cat, temp, 0);
+
+        nc->slirp_tftp_path[0] = '\0';
+        nc->slirp_bootfile[0]  = '\0';
+        if (nc->net_type == NET_TYPE_SLIRP) {
+            snprintf(temp, sizeof(temp), "net_%02i_tftp_path", c + 1);
+            p = ini_section_get_string(cat, temp, "");
+            snprintf(nc->slirp_tftp_path, sizeof(nc->slirp_tftp_path), "%s", p ? p : "");
+            snprintf(temp, sizeof(temp), "net_%02i_bootfile", c + 1);
+            p = ini_section_get_string(cat, temp, "");
+            snprintf(nc->slirp_bootfile, sizeof(nc->slirp_bootfile), "%s", p ? p : "");
+        }
 
         sprintf(temp, "net_%02i_secret", c + 1);
         p = ini_section_get_string(cat, temp, NULL);
@@ -3608,7 +3613,7 @@ config_load(void)
         load_other_removable_devices(); /* Other removable devices */
         load_other_peripherals();       /* Other peripherals */
         const device_t *capture_device = NULL;
-        if (machine_has_bus(machine, MACHINE_BUS_PCI) && capture_card_type != CAPTURE_CARD_NONE)
+        if ((capture_card_type != CAPTURE_CARD_NONE) && device_is_valid(capture_card_get_device(capture_card_type), machine))
             capture_device = capture_card_get_device(capture_card_type);
         video_input_load_ini(config, machine, gfxcard, capture_device,
                              legacy_ffmpeg, sizeof(legacy_ffmpeg));
@@ -3780,10 +3785,8 @@ save_global_sound(void)
 {
     ini_section_t cat = ini_find_or_create_section(global, "Sound");
 
-    if (sound_backend_current == sound_backend_get_default())
-        ini_section_delete_var(cat, "sound_backend");
-    else
-        ini_section_set_string(cat, "sound_backend", sound_backend_get_internal_name(sound_backend_current));
+    /* From when there was a choice of sound backends. */
+    ini_section_delete_var(cat, "sound_backend");
 
     if (sound_output_device[0] == '\0')
         ini_section_delete_var(cat, "sound_output_device");
@@ -4616,6 +4619,18 @@ save_network(void)
         sprintf(temp, "net_%02i_slirp_8023_rx", c + 1);
         if (nc->net_type == NET_TYPE_SLIRP && nc->slirp_8023_rx)
             ini_section_set_int(cat, temp, 1);
+        else
+            ini_section_delete_var(cat, temp);
+
+        snprintf(temp, sizeof(temp), "net_%02i_tftp_path", c + 1);
+        if (nc->net_type == NET_TYPE_SLIRP && nc->slirp_tftp_path[0] != '\0')
+            ini_section_set_string(cat, temp, nc->slirp_tftp_path);
+        else
+            ini_section_delete_var(cat, temp);
+
+        snprintf(temp, sizeof(temp), "net_%02i_bootfile", c + 1);
+        if (nc->net_type == NET_TYPE_SLIRP && nc->slirp_tftp_path[0] != '\0' && nc->slirp_bootfile[0] != '\0')
+            ini_section_set_string(cat, temp, nc->slirp_bootfile);
         else
             ini_section_delete_var(cat, temp);
 

@@ -262,9 +262,10 @@ fdc_card_init(void)
      * Ignore a stale generic-card selection on PC-98; the native controller
      * owns the first four drive objects. */
     if (IS_ARCH(machine, MACHINE_PC98)) {
-        if ((fdc_current[0] > FDC_INTERNAL) && fdc_cards[fdc_current[0]].device)
-            pclog("[PC98] ignoring generic FDC card %s; native PC-98 FDC owns the floppy drives\n",
-                  fdc_cards[fdc_current[0]].device->internal_name);
+        if ((fdc_current[0] > FDC_INTERNAL) && fdc_cards[fdc_current[0]].device) {
+            fdc_log("[PC98] ignoring generic FDC card %s; native PC-98 FDC owns the floppy drives\n",
+                    fdc_cards[fdc_current[0]].device->internal_name);
+        }
         return;
     }
 
@@ -708,10 +709,12 @@ void
 fdc_update_rate(fdc_t *fdc, int drive)
 {
     if (((fdc->rwc[drive] == 1) || (fdc->rwc[drive] == 2)) &&
-        fdc->enh_mode && !(fdc->flags & FDC_FLAG_SMC661))
+        fdc->enh_mode && !(fdc->flags & FDC_FLAG_SMC661) &&
+        !(fdc->flags & FDC_FLAG_W83977))
         fdc->bit_rate = 500;
     else if ((fdc->rwc[drive] == 3) && fdc->enh_mode &&
-        !(fdc->flags & FDC_FLAG_SMC661))
+             !(fdc->flags & FDC_FLAG_SMC661) &&
+             !(fdc->flags & FDC_FLAG_W83977))
         fdc->bit_rate = 250;
     else  switch (fdc->rate) {
             default:
@@ -778,7 +781,27 @@ fdc_get_bitcell_period(fdc_t *fdc)
 static int
 fdc_get_densel(fdc_t *fdc, int drive)
 {
-    if (fdc->enh_mode && !(fdc->flags & FDC_FLAG_SMC661)) {
+    if (fdc->flags & FDC_FLAG_W83977) {
+        switch (fdc->rwc[drive]) {
+            case 1:
+                return 0;
+            case 2:
+                return 1;
+
+            case 3:
+                /*
+                   The datasheet only documents what happens when the
+                   rate is set to 01h, but not 00h, but the MSI MS-5156
+                   BIOS relies on this behavior for its implicit 3-mode
+                   floppy drive support to work.
+                 */
+                if (fdc->rate <= 1)
+                    return 0;
+                fallthrough;
+            default:
+                break;
+        }
+    } else if (fdc->enh_mode && !(fdc->flags & FDC_FLAG_SMC661)) {
         switch (fdc->rwc[drive]) {
             case 1:
             case 3:
@@ -2550,7 +2573,8 @@ fdc_callback(void *priv)
                         return;
                     }
                 }
-            } else if ((fdc->sector < fdc->params[5]) || (fdc->params[5] == 0))
+            } else if (fdc->sector != fdc->params[5])
+                /* EOT matches a sector ID; reads may start beyond it. */
                 fdc->sector++;
             if (fdc->interrupt == 0x05 || fdc->interrupt == 0x09)
                 ui_sb_update_icon_write(SB_FLOPPY | (fdc->bus + real_drive(fdc, fdc->drive)), 1);
@@ -3095,6 +3119,12 @@ void
 fdc_sectorid(fdc_t *fdc, uint8_t track, uint8_t side, uint8_t sector, uint8_t size, UNUSED(uint8_t crc1), UNUSED(uint8_t crc2))
 {
     fdc_int(fdc, 1);
+    /* Like every other data command's completion: READ ID leaves no seek
+       status behind, so a later SENSE INTERRUPT STATUS must not report one.
+       A stale fintr here made the PC-98 Windows 98 floppy driver see a
+       second ST0=00 after its next SEEK and reject 1.25 MB media. */
+    if (!(fdc->flags & FDC_FLAG_FINTR))
+        fdc->fintr = 0;
     fdc->stat = 0xD0;
     fdc->st0 = fdc->res[4] = (fdd_get_head(fdc->fdd[real_drive(fdc, fdc->drive)]) ? 4 : 0) |
                              fdc->drive;
@@ -3446,7 +3476,7 @@ fdc_init(const device_t *info)
         drives[fdc->bus + i].ctrl_priv = fdc;
     }
 
-    fdc->flags = (int) info->local;
+    fdc->flags = (uint64_t) info->local;
 
     if (fdc->flags & (FDC_FLAG_5550 | FDC_FLAG_TANDY2K))
         fdc->irq = 4;

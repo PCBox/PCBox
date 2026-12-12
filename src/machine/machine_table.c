@@ -2997,7 +2997,7 @@ const machine_t machines[] = {
             .max_multi   = 0
         },
         .bus_flags = MACHINE_PC | MACHINE_BUS_PS2,
-        .flags     = MACHINE_XTA, /* Machine has internal video: C&T 82C451 (onboard variant not yet emulated) */
+        .flags     = MACHINE_XTA | MACHINE_VIDEO,
         .ram       = {
             .min  = 512,
             .max  = 640,
@@ -3018,7 +3018,7 @@ const machine_t machines[] = {
         .device                   = &f82c710_pc5086_device,
         .kbd_device               = &keyboard_pc_xt_device,
         .fdc_device               = NULL,
-        .vid_device               = NULL,
+        .vid_device               = &chips_82c451_pc5086_device,
         .snd_device               = NULL,
         .net_device               = NULL,
         .aliases                  = { "" }
@@ -5043,7 +5043,175 @@ const machine_t machines[] = {
     },
     /* Early AMIBIOS (Access Methods) that requires disk-based BIOS setup. */
     {
-        .name              = "[C&T PC/AT] Flying Triumph BABY-286",
+        .name              = "[C&T PC/AT] Fly#
+# 86Box    A hypervisor and IBM PC system emulator that specializes in
+#          running old operating systems and software designed for IBM
+#          PC systems and compatibles from 1981 through fairly recent
+#          system designs based on the PCI bus.
+#
+#          This file is part of the 86Box distribution.
+#
+#          CMake build script.
+#
+# Authors: David Hrdlička, <hrdlickadavid@outlook.com>
+#          Jasmine Iwanek, <jriwanek@gmail.com>
+#
+#          Copyright 2020-2021 David Hrdlička.
+#          Copyright 2021      Andreas J. Reichel.
+#          Copyright 2021-2026 Jasmine Iwanek.
+#
+
+add_library(dev OBJECT
+    access_bus.c
+    acerv10_ctl.c
+    ast_nvr.c
+    ast_readout.c
+    board_led.c
+    bugger.c
+    cartridge.c
+    cassette.c
+    clock_ics9xxx.c
+    dell_jumper.c
+    hasp.c
+    hwm.c
+    hwm_gl518sm.c
+    hwm_lm75.c
+    hwm_lm78.c
+    hwm_nsc366.c
+    hwm_vt82c686.c
+    i2c.c
+    i2c_gpio.c
+    ibm_5161.c
+    ibm_pc700_power.c
+    ibm_pc700_readout.c
+    inboard386.c
+    intel_ich2_gpio.c
+    intel_ich2_trap.c
+    ibm_xma.c
+    mcamem.c
+    isamem.c
+    isarom.c
+    isartc.c
+    isapnp.c
+    kbc_3270pc.c
+    kbc_at.c
+    kbc_at_dev.c
+    kbc_at_upi42.c
+    kbc_ps2_m25.c
+    kbc_tvis.c
+    kbc_xt.c
+    keyboard.c
+    keyboard_at.c
+    keyboard_xt.c
+    lpt.c
+    lpt_bpck.c
+    lpt_bpck_link.c
+    lpt_bpfdd.c
+    lpt_on26.c
+    lpt_epia.c
+    lpt_freecom.c
+    lpt_bpmcd.c
+    lpt_ditto.c
+    lpt_epat.c
+    lpt_zip.c
+    mouse.c
+    mouse_bus.c
+    mouse_ibm7690_tablet.c
+    mouse_microtouch_touchscreen.c
+    mouse_elo_touchscreen.c
+    mouse_ps2.c
+    mouse_upc.c
+    nec_mate_unk.c
+    # Generic Intel 8255 core used by PC-98
+    mouse_logibus.c
+    mouse_serial.c
+    mouse_vaxmate.c
+    novell_cardkey.c
+    nec_mate_unk.c
+    pc98_ppi8255.c
+    pci_bridge.c
+    postcard.c
+    phoenix_486_jumper.c
+    radisys_config.c
+    serial_backend.c
+    serial_host.c
+    serial_i8251.c
+    serial_pc9861k.c
+    serial_ns8250.c
+    serial_scn26x1.c
+    softpower_ibm5140.c
+    smbus_ali7101.c
+    smbus_piix4.c
+    smbus_sis5595.c
+    tandy_clkmouse.c
+    tco.c
+    tulip_jumper.c
+    unittester.c
+    zenith_scratchpad.c
+    lightpen_pxl380.c
+    ../pcmcia/pcmcia.c
+    ../pcmcia/pcic_pd6722.c
+    ../pcmcia/net_te100pc16.c
+    ../pcmcia/pccard_cis.c
+    ../pcmcia/pccard_mfc.c
+    ../pcmcia/scsi_apa1460.c
+    ../pcmcia/pccard_cf.c
+)
+
+add_subdirectory(modem)
+
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+    # Not every GCC ships libatomic (NetBSD's has the atomics built in).
+    include(CheckCSourceCompiles)
+    set(CMAKE_REQUIRED_LIBRARIES atomic)
+    check_c_source_compiles("int main(void) { return 0; }" HAVE_LIBATOMIC)
+    unset(CMAKE_REQUIRED_LIBRARIES)
+    if(HAVE_LIBATOMIC)
+        target_link_libraries(PCBox atomic)
+    endif()
+endif()
+
+if(ISAMEM_RAMPAGE)
+    target_compile_definitions(dev PRIVATE USE_ISAMEM_RAMPAGE)
+endif()
+
+if(ISAMEM_IAB)
+    target_compile_definitions(dev PRIVATE USE_ISAMEM_IAB)
+endif()
+
+if(ISAMEM_BRAT)
+    target_compile_definitions(dev PRIVATE USE_ISAMEM_BRAT)
+endif()
+
+if(CMAKE_SYSTEM_NAME MATCHES "Linux" AND VFIO AND VFIO_AVAILABLE)
+    add_compile_definitions(USE_VFIO)
+    target_sources(dev PRIVATE vfio.c)
+
+    # Embed the device preparation script, as not every supported compiler has #embed.
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/vfio_setup_sh.h"
+        COMMAND "${CMAKE_COMMAND}" "-DIN=${CMAKE_CURRENT_SOURCE_DIR}/vfio-setup.sh"
+                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vfio_setup_sh.h" -DNAME=vfio_setup_sh
+                -P "${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake"
+        DEPENDS vfio-setup.sh "${PROJECT_SOURCE_DIR}/cmake/EmbedFile.cmake"
+        COMMENT "Embedding vfio-setup.sh")
+    target_sources(dev PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/vfio_setup_sh.h")
+    target_include_directories(dev PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+    # An installed copy is preferred, as it comes with a polkit policy.
+    include(GNUInstallDirs)
+    target_compile_definitions(dev PRIVATE "VFIO_SETUP_HELPER=\"${CMAKE_INSTALL_FULL_LIBEXECDIR}/86box/vfio-setup\"")
+endif()
+
+if(LASERXT)
+    target_compile_definitions(dev PRIVATE USE_LASERXT)
+endif()
+
+if(PCL)
+    target_compile_definitions(dev PRIVATE USE_PCL)
+endif()
+
+target_sources(dev PRIVATE mouse_wacom_tablet.c)
+ing Triumph BABY-286",
         .internal_name     = "ftbaby286",
         .type              = MACHINE_TYPE_286,
         .chipset           = MACHINE_CHIPSET_CT_AT,
@@ -5750,7 +5918,7 @@ const machine_t machines[] = {
             .max_multi   = 0
         },
         .bus_flags = MACHINE_AT | MACHINE_BUS_PS2,
-        .flags     = MACHINE_IDE | MACHINE_UART_PRI | MACHINE_LPT_PRI,
+        .flags     = MACHINE_IDE | MACHINE_VIDEO,
         .ram       = {
             .min  = 1024, /* soldered amount(?) */
             .max  = 4096,
@@ -5771,7 +5939,7 @@ const machine_t machines[] = {
         .device                   = &f82c710_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
-        .vid_device               = NULL,
+        .vid_device               = &chips_82c452_pc5286_device,
         .snd_device               = NULL,
         .net_device               = NULL,
         .aliases                  = { "" }
@@ -9198,7 +9366,56 @@ const machine_t machines[] = {
         },
         .aliases                  = { "" }
     },
-
+    /* NEC PC-9801DA: 386DX-20 (16/20 MHz switchable), C-BUS, 256 KiB ROM
+       in two EPROMs (HRC01/HRC02), software DIP switches, onboard 26K
+       sound, 2-mode 1.23 MB floppy drives. */
+    {
+        .name              = "[C-BUS] NEC PC-9801DA",
+        .internal_name     = "pc9801da",
+        .type              = MACHINE_TYPE_386DX,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9801da_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package     = CPU_PKG_386DX,
+            .block       = CPU_BLOCK_NONE,
+            .min_bus     = 16000000,
+            .max_bus     = 20000000,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi   = 0,
+            .max_multi   = 0
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_SOUND | MACHINE_SOUND_FIXED,
+        .ram       = {
+            .min  = 1664,
+            .max  = 15360,
+            .step = 128
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9801da_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9801da_video_device,
+        .snd_device               = &pc98_26k_internal_device,
+        .net_device               = NULL,
+        .aliases                  = { "PC-9801DA", "PC98DA", "PC-9801DA2", "" }
+    },
     /* 386DX machines which utilize the MCA bus */
     /* Has IBM PS/2 Type 1 KBC firmware. */
     {
@@ -9624,56 +9841,6 @@ const machine_t machines[] = {
     },
 
     /* 386DX/486 machines */
-    /* NEC PC-9801DA: 386DX-20 (16/20 MHz switchable), C-BUS, 256 KiB ROM
-       in two EPROMs (HRC01/HRC02), software DIP switches, onboard 26K
-       sound, 2-mode 1.23 MB floppy drives. */
-    {
-        .name              = "[C-BUS] NEC PC-9801DA",
-        .internal_name     = "pc9801da",
-        .type              = MACHINE_TYPE_386DX,
-        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
-        .init              = machine_pc9801da_init,
-        .p1_handler        = NULL,
-        .gpio_handler      = NULL,
-        .available_flag    = MACHINE_AVAILABLE,
-        .gpio_acpi_handler = NULL,
-        .cpu               = {
-            .package     = CPU_PKG_386DX,
-            .block       = CPU_BLOCK_NONE,
-            .min_bus     = 16000000,
-            .max_bus     = 20000000,
-            .min_voltage = 0,
-            .max_voltage = 0,
-            .min_multi   = 0,
-            .max_multi   = 0
-        },
-        .bus_flags = MACHINE_PC98,
-        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_SOUND | MACHINE_SOUND_FIXED,
-        .ram       = {
-            .min  = 1664,
-            .max  = 15360,
-            .step = 128
-        },
-        .nvrmask                  = 0,
-        .jumpered_ecp_dma         = 0,
-        .default_jumpered_ecp_dma = -1,
-        .kbc_device               = NULL,
-        .kbc_params               = 0x00000000,
-        .nvr_device               = NULL,
-        .nvr_params               = 0x00000000,
-        .sio_device               = NULL,
-        .sio_params               = 0x00000000,
-        .kbc_p1                   = 0xff,
-        .gpio                     = 0xffffffff,
-        .gpio_acpi                = 0xffffffff,
-        .device                   = &pc9801da_device,
-        .kbd_device               = NULL,
-        .fdc_device               = &fdc_pc98_device,
-        .vid_device               = &pc9801da_video_device,
-        .snd_device               = &pc98_26k_internal_device,
-        .net_device               = NULL,
-        .aliases                  = { "PC-9801DA", "PC98DA", "PC-9801DA2", "" }
-    },
     /* Winbond W83C42 - ASIC that clones AMI 'F'. */
     {
         .name              = "[ALi M1429G] DataExpert EXP4349",
@@ -9931,6 +10098,7 @@ const machine_t machines[] = {
         },
         .aliases                  = { "" }
     },
+    /* 386DX/486 machines that utilize the MCA bus */
     /* Has IBM PS/2 Type 1 KBC firmware. */
     /* The machine's init sets up 4 MCA positions; the board has 3
        connectors (The Retro Web), and the fourth is the integrated fixed
@@ -11105,7 +11273,6 @@ const machine_t machines[] = {
         .net_device               = NULL,
         .aliases                  = { "Tulip TC38", "" }
     },
-
     /* Has Award KBC firmware. */
     {
         .name              = "[ZyMOS Poach] ASUS 486/25",
@@ -11255,57 +11422,7 @@ const machine_t machines[] = {
         .net_device               = NULL,
         .aliases                  = { "" }
     },
-#ifdef PC98_EXPERIMENTAL
-    /* Supplied getitf98 BX4 firmware; legacy devices only until the later
-       model's GD5430/full configuration/PMC/onboard IDE are validated. */
-    {
-        .name              = "[C-BUS] NEC PC-9801BX4",
-        .internal_name     = "pc9801bx4",
-        .type              = MACHINE_TYPE_SOCKET1,
-        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
-        .init              = machine_pc9801bx4_init,
-        .p1_handler        = NULL,
-        .gpio_handler      = NULL,
-        .available_flag    = MACHINE_AVAILABLE,
-        .gpio_acpi_handler = NULL,
-        .cpu               = {
-            .package = CPU_PKG_SOCKET1,
-            .block = CPU_BLOCK_NONE,
-            .min_bus = 33333333,
-            .max_bus = 33333333,
-            .min_voltage = 0,
-            .max_voltage = 0,
-            .min_multi = 2,
-            .max_multi = 3
-        },
-        .bus_flags = MACHINE_PC98,
-        .flags = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI,
-        .ram       = {
-            .min  = 2048,
-            .max  = 65536,
-            .step = 2048
-        },
-        .nvrmask                  = 0,
-        .jumpered_ecp_dma         = 0,
-        .default_jumpered_ecp_dma = -1,
-        .kbc_device               = NULL,
-        .kbc_params               = 0x00000000,
-        .nvr_device               = NULL,
-        .nvr_params               = 0x00000000,
-        .sio_device               = NULL,
-        .sio_params               = 0x00000000,
-        .kbc_p1                   = 0xff,
-        .gpio                     = 0xffffffff,
-        .gpio_acpi                = 0xffffffff,
-        .device                   = &pc9801bx4_device,
-        .kbd_device               = NULL,
-        .fdc_device               = &fdc_pc98_device,
-        .vid_device               = &pc9801bx4_video_device,
-        .snd_device               = NULL,
-        .net_device               = NULL,
-        .aliases = { "PC-9801BX4", "PC98BX4", "" }
-    },
-#endif
+    /* 486 machines that utilize the MCA bus */
     /* Has IBM PS/2 Type 1 KBC firmware. */
     /* The machine's init sets up 4 MCA positions; the board has 3
        connectors (The Retro Web), and the fourth is the integrated fixed
@@ -12241,55 +12358,6 @@ const machine_t machines[] = {
     },
 
     /* Socket 3 machines */
-    /* NEC PC-9821Ap2: i486dx2, C-BUS, fixed dual-uPD7220 video. */
-    {
-        .name              = "[C-BUS] NEC PC-9821Ap2",
-        .internal_name     = "pc9821ap2",
-        .type              = MACHINE_TYPE_SOCKET3,
-        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
-        .init              = machine_pc9821ap2_init,
-        .p1_handler        = NULL,
-        .gpio_handler      = NULL,
-        .available_flag    = MACHINE_AVAILABLE,
-        .gpio_acpi_handler = NULL,
-        .cpu               = {
-            .package = CPU_PKG_SOCKET3,
-            .block = CPU_BLOCK_NONE,
-            .min_bus = 33333333,
-            .max_bus = 33333333,
-            .min_voltage = 0,
-            .max_voltage = 0,
-            .min_multi = 2,
-            .max_multi = 3
-        },
-        .bus_flags = MACHINE_PC98,
-        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_IDE | MACHINE_SOUND | MACHINE_SOUND_FIXED,
-        .ram       = {
-            .min  = 1024,
-            .max  = 65536,
-            .step = 1024
-        },
-        .nvrmask                  = 0,
-        .jumpered_ecp_dma         = 0,
-        .default_jumpered_ecp_dma = -1,
-        .kbc_device               = NULL,
-        .kbc_params               = 0x00000000,
-        .nvr_device               = NULL,
-        .nvr_params               = 0x00000000,
-        .sio_device               = NULL,
-        .sio_params               = 0x00000000,
-        .kbc_p1                   = 0xff,
-        .gpio                     = 0xffffffff,
-        .gpio_acpi                = 0xffffffff,
-        .device                   = &pc9821ap2_device,
-        .kbd_device               = NULL,
-        .fdc_device               = &fdc_pc98_device,
-        .vid_device               = &pc9821ap2_video_device,
-        .snd_device               = &pc98_86_internal_device,
-        .net_device               = NULL,
-        .ide_device               = &ide_pc9821ap_device,
-        .aliases                  = { "PC-9821AP2", "PC98AP2", "" }
-    },
     /* 486 machines with just the ISA slot */
     /* Uses some variant of Phoenix MultiKey/42 as the BIOS sends keyboard controller
        command C7 (OR input byte with received data byte). */
@@ -13370,6 +13438,165 @@ const machine_t machines[] = {
         },
         .aliases                  = { "VEGA MB-SYP243LV-V12", "" }
     },
+    /* NEC PC-9821Ap2: i486dx2, C-BUS, fixed dual-uPD7220 video. */
+    {
+        .name              = "[C-BUS] NEC PC-9821Ap2",
+        .internal_name     = "pc9821ap2",
+        .type              = MACHINE_TYPE_SOCKET3,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9821ap2_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package = CPU_PKG_SOCKET3,
+            .block = CPU_BLOCK_NONE,
+            .min_bus = 33333333,
+            .max_bus = 33333333,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi = 2,
+            .max_multi = 3
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_IDE | MACHINE_SOUND | MACHINE_SOUND_FIXED,
+        .ram       = {
+            .min  = 1024,
+            .max  = 65536,
+            .step = 1024
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9821ap2_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9821ap2_video_device,
+        .snd_device               = &pc98_86_internal_device,
+        .net_device               = NULL,
+        .ide_device               = &ide_pc9821ap_device,
+        .aliases                  = { "PC-9821AP2", "PC98AP2", "" }
+    },
+#ifdef PC98_EXPERIMENTAL
+    /* Supplied getitf98 BX4 firmware.  Onboard CL-GD5430 window accelerator
+       on an internal PCI bus (no slots) served by the bank-0 PCI BIOS; the
+       PMC is not implemented. */
+    {
+        .name              = "[C-BUS] NEC PC-9801BX4",
+        .internal_name     = "pc9801bx4",
+        .type              = MACHINE_TYPE_SOCKET3,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9801bx4_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package = CPU_PKG_SOCKET3,
+            .block = CPU_BLOCK_NONE,
+            .min_bus = 33333333,
+            .max_bus = 33333333,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi = 2,
+            .max_multi = 3
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags = MACHINE_PCI_INTERNAL | MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_IDE_DUAL,
+        .ram       = {
+            .min  = 2048,
+            .max  = 65536,
+            .step = 2048
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9801bx4_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9801bx4_video_device,
+        .snd_device               = &pc98_pcm_internal_device,
+        .net_device               = NULL,
+        /* The ITF tests the onboard IDE work RAM (F800:1BF2: 1E8Eh <- 81h,
+           then DA000h..DBFFFh written and compared) and halts with MEMORY
+           ERROR when it is missing.  Two banks behind 0432h. */
+        .ide_device               = &ide_pc9801bx4_device,
+        .aliases = { "PC-9801BX4", "PC98BX4", "" }
+    },
+    /* The BX4's firmware on the PC-9821Xe10 board: no PCI bus, no onboard
+       GD5430, the 063Dh strap set, a 2nd CCU (COM4).  Built-in sound is the
+       BX4's CS4231 (pc98_pcm_internal); the PMC is not implemented. */
+    {
+        .name              = "[C-BUS] NEC PC-9821Xe10",
+        .internal_name     = "pc9821xe10",
+        .type              = MACHINE_TYPE_SOCKET3,
+        .chipset           = MACHINE_CHIPSET_PROPRIETARY,
+        .init              = machine_pc9821xe10_init,
+        .p1_handler        = NULL,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package = CPU_PKG_SOCKET3,
+            .block = CPU_BLOCK_NONE,
+            .min_bus = 33333333,
+            .max_bus = 33333333,
+            .min_voltage = 0,
+            .max_voltage = 0,
+            .min_multi = 2,
+            .max_multi = 3
+        },
+        .bus_flags = MACHINE_PC98,
+        .flags = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_FDC | MACHINE_MOUSE | MACHINE_LPT_PRI | MACHINE_IDE_DUAL,
+        .ram       = {
+            .min  = 2048,
+            .max  = 65536,
+            .step = 2048
+        },
+        .nvrmask                  = 0,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = NULL,
+        .kbc_params               = 0x00000000,
+        .nvr_device               = NULL,
+        .nvr_params               = 0x00000000,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0xff,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &pc9821xe10_device,
+        .kbd_device               = NULL,
+        .fdc_device               = &fdc_pc98_device,
+        .vid_device               = &pc9821xe10_video_device,
+        .snd_device               = &pc98_pcm_internal_device,
+        .net_device               = NULL,
+        /* The ITF tests the onboard IDE work RAM (F800:1BF2: 1E8Eh <- 81h,
+           then DA000h..DBFFFh written and compared) and halts with MEMORY
+           ERROR when it is missing.  Two banks behind 0432h. */
+        .ide_device               = &ide_pc9801bx4_device,
+        .aliases = { "PC-9821XE10", "PC98XE10", "" }
+    },
+#endif
 
     /* Socket 3 (PCI) machines */
     /* 486 machines which utilize the PCI bus */
@@ -17923,7 +18150,7 @@ const machine_t machines[] = {
             .max_multi   = 3.0
         },
         .bus_flags = MACHINE_PS2_PCI,
-        .flags     = MACHINE_IDE_DUAL | MACHINE_VIDEO | MACHINE_SOUND | MACHINE_APM | MACHINE_UART_PRI | MACHINE_UART_SEC | MACHINE_LPT_PRI, /* Machine has internal NIC: 3Com ETHERLINK III (3C509B) (onboard variant not yet emulated) */
+        .flags     = MACHINE_IDE_DUAL | MACHINE_VIDEO | MACHINE_SOUND | MACHINE_NIC | MACHINE_APM,
         .ram       = {
             .min  = 8192,
             .max  = 131072,
@@ -17946,7 +18173,7 @@ const machine_t machines[] = {
         .fdc_device               = NULL,
         .vid_device               = &s3_trio64vplus_onboard_pci_device,
         .snd_device               = &sb_vibra16s_onboard_device,
-        .net_device               = NULL,
+        .net_device               = &threec509b_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
         .slot_layout              = (const machine_slot_t[]) {
             MSLOT_PCI(0x00, PCI_CARD_NORTHBRIDGE, 1, 2, 3, 4),
@@ -23685,7 +23912,7 @@ const machine_t machines[] = {
             .max_multi   = 3.5
         },
         .bus_flags = MACHINE_PS2_PCI | MACHINE_BUS_USB,
-        .flags     = MACHINE_IDE_DUAL | MACHINE_APM | MACHINE_ACPI | MACHINE_VIDEO | MACHINE_SOUND | MACHINE_USB, /* Machine has internal NIC: 3Com 3C905 (not yet implemented) */
+        .flags     = MACHINE_IDE_DUAL | MACHINE_APM | MACHINE_ACPI | MACHINE_VIDEO | MACHINE_SOUND | MACHINE_USB | MACHINE_NIC,
         .ram       = {
             .min  = 8192,
             .max  = 262144,
@@ -23709,7 +23936,7 @@ const machine_t machines[] = {
         /* Stop-gap measure until the Trio64V2/GX is emulated, as both use the same VBIOS. */
         .vid_device               = &s3_trio64v2dx_onboard_pci_device,
         .snd_device               = &sb_vibra16xv_onboard_device,
-        .net_device               = NULL,
+        .net_device               = &threec905_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
         .slot_layout              = (const machine_slot_t[]) {
             MSLOT_PCI(0x00, PCI_CARD_NORTHBRIDGE, 1, 2, 3, 4),
@@ -27647,7 +27874,7 @@ const machine_t machines[] = {
             .max_multi   = 5.0
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_USB | MACHINE_VIDEO, /* Machine has internal NIC: 3Com 3C905 (not yet implemented) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_USB | MACHINE_VIDEO | MACHINE_NIC,
         .ram       = {
             .min  = 8192,
             .max  = 786432,
@@ -27670,7 +27897,7 @@ const machine_t machines[] = {
         .fdc_device               = NULL,
         .vid_device               = &mach64ragepro_onboard_device,
         .snd_device               = &cs4236b_onboard_device,
-        .net_device               = NULL,
+        .net_device               = &threec905_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
         .slot_layout              = (const machine_slot_t[]) {
             MSLOT_BRIDGE(0x07, PCI_CARD_SOUTHBRIDGE, 0, 0, 0, 4, machine_bus_isa),
@@ -28117,7 +28344,7 @@ const machine_t machines[] = {
             .max_multi   = 5.0
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB, /* Machine has internal video: ATI Rage IIc AGP (onboard variant not yet emulated) and NIC: 3Com 3C905B-TX (not yet implemented) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_NIC, /* Machine has internal video: ATI Rage IIc AGP (onboard variant not yet emulated) */
         .ram       = {
             .min  = 8192,
             .max  = 524288,
@@ -28140,7 +28367,7 @@ const machine_t machines[] = {
         .fdc_device               = NULL,
         .vid_device               = NULL,
         .snd_device               = &cs4236b_onboard_device,
-        .net_device               = NULL,
+        .net_device               = &threec905_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
         .slot_layout              = (const machine_slot_t[]) {
             MSLOT_BRIDGE(0x07, PCI_CARD_SOUTHBRIDGE, 0, 0, 0, 4, machine_bus_isa),
@@ -28497,7 +28724,7 @@ const machine_t machines[] = {
         .snd_device               = NULL,
         .net_device               = NULL,
         .ide_device               = &ide_hpt370_ter_qua_onboard_device,
-        .aliases                  = { "ABIT AB-BE6-II (RAID)", "" }
+        .aliases                  = { "" }
     },
     /* Has a Winbond W83977EF Super I/O chip with on-chip KBC with AMIKey-2 KBC
        firmware. */
@@ -28832,7 +29059,7 @@ const machine_t machines[] = {
             .max_multi   = 5.0
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_VIDEO, /* Machine has internal NIC: 3Com 3C905B-TX (not yet implemented) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_VIDEO | MACHINE_NIC,
         .ram       = {
             .min  = 8192,
             .max  = 786432,
@@ -28855,7 +29082,7 @@ const machine_t machines[] = {
         .fdc_device               = NULL,
         .vid_device               = &mach64ragepro_onboard_device,
         .snd_device               = &cs4236b_onboard_device,
-        .net_device               = NULL,
+        .net_device               = &threec905_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
         .slot_layout              = (const machine_slot_t[]) {
             MSLOT_BRIDGE(0x07, PCI_CARD_SOUTHBRIDGE, 0, 0, 0, 4, machine_bus_isa),

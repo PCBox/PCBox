@@ -428,6 +428,7 @@ extern const device_t mach64ragepro_gd_onboard_device;
 extern const device_t mach64vt3_onboard_device;
 extern const device_t ati_rage128_pro_device;
 extern const device_t ati_xpert128_pci_device;
+extern const device_t ati_aiw128_pci_device;
 extern const device_t ati_rage128_maxx_device;
 
 /* ATi 18800 */
@@ -455,6 +456,8 @@ extern const device_t chips_69000_onboard_device;
 extern const device_t chips_82c450_device;
 extern const device_t chips_82c451_device;
 extern const device_t chips_82c452_device;
+extern const device_t chips_82c451_pc5086_device;
+extern const device_t chips_82c452_pc5286_device;
 
 /* Cirrus Logic GD54xx */
 extern const device_t gd5401_isa_device;

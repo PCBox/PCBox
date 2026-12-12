@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-08 07:25+0000\n"
+"PO-Revision-Date: 2026-12-11 05:26+0000\n"
 "Last-Translator: bozoscum <bozoscum@users.noreply.weblate.86box.net>\n"
 "Language-Team: Chinese (Traditional Han script) <https://weblate.86box.net/"
 "projects/86box/86box/zh_Hant/>\n"
@@ -184,8 +184,8 @@ msgstr "變更單色顯示對比度"
 msgid "Disable pixel and line doubling"
 msgstr "停用像素及掃描線倍增"
 
-msgid "Video capture card"
-msgstr "視訊擷取卡"
+msgid "Video capture card:"
+msgstr "視訊擷取卡:"
 
 msgid "Video input"
 msgstr "視訊輸入"
@@ -642,6 +642,12 @@ msgstr "顯示卡:"
 msgid "Video #2:"
 msgstr "顯示卡 2:"
 
+msgid "Video #3:"
+msgstr "顯示卡 3:"
+
+msgid "Video #4:"
+msgstr "顯示卡 4:"
+
 msgid "Monitor"
 msgstr "監視器"
 
@@ -752,19 +758,19 @@ msgid "FM synth driver:"
 msgstr "FM 合成驅動器:"
 
 msgid "C/MS synth driver:"
-msgstr ""
+msgstr "C/MS 合成器驅動:"
 
 msgid "Nuked (more accurate)"
-msgstr "Nuked (更準確)"
+msgstr "Nuked (更精準)"
 
 msgid "YMFM (faster)"
 msgstr "YMFM (更快)"
 
 msgid "SAASound (more accurate)"
-msgstr ""
+msgstr "SAASound (更精準)"
 
 msgid "Legacy"
-msgstr ""
+msgstr "舊版"
 
 msgid "FM Radio Stations"
 msgstr "FM 廣播電台"
@@ -850,37 +856,37 @@ msgstr "MKE/Panasonic 介面 (創巨)"
 msgid "IDE controller"
 msgstr "IDE 控制器"
 
-msgid "IDE Controller (Dual-Channel)"
+msgid "IDE controller (dual-channel)"
 msgstr "IDE 控制器 (雙通道)"
 
-msgid "PC/AT IDE Controller"
+msgid "PC/AT IDE controller"
 msgstr "PC/AT IDE 控制器"
 
-msgid "PC/AT IDE Controller (Dual-Channel)"
+msgid "PC/AT IDE controller (dual-channel)"
 msgstr "PC/AT IDE 控制器 (雙通道)"
 
-msgid "PC/AT XTIDE (Primary Only)"
+msgid "PC/AT XTIDE (primary only)"
 msgstr "PC/AT XTIDE (僅主通道)"
 
-msgid "PS/2 AT XTIDE (1.1.5) (Primary Only)"
+msgid "PS/2 AT XTIDE (1.1.5) (primary only)"
 msgstr "PS/2 AT XTIDE (1.1.5) (僅主通道)"
 
-msgid "CMD PCI-0646 (Tertiary and Quaternary)"
+msgid "CMD PCI-0646 (tertiary and quaternary)"
 msgstr "CMD PCI-0646 (第三及第四)"
 
-msgid "CMD PCI-0648 (Tertiary and Quaternary)"
+msgid "CMD PCI-0648 (tertiary and quaternary)"
 msgstr "CMD PCI-0648 (第三及第四)"
 
-msgid "CMD PCI-0649 (Tertiary and Quaternary)"
+msgid "CMD PCI-0649 (tertiary and quaternary)"
 msgstr "CMD PCI-0649 (第三及第四)"
 
-msgid "McIDE Controller"
+msgid "McIDE controller"
 msgstr "McIDE 控制器"
 
-msgid "Tertiary IDE Controller"
+msgid "Tertiary IDE controller"
 msgstr "第三 IDE 控制器"
 
-msgid "Quaternary IDE Controller"
+msgid "Quaternary IDE controller"
 msgstr "第四 IDE 控制器"
 
 msgid "Hard disk controllers"
@@ -1207,7 +1213,7 @@ msgid "%1 (not detected)"
 msgstr "%1 (未偵測到)"
 
 msgid "%1 Hz (host will resample)"
-msgstr "%1 Hz (主機將重新採樣)"
+msgstr "%1 Hz (主機將重新取樣)"
 
 msgid "Network"
 msgstr "網路"
@@ -1717,22 +1723,22 @@ msgid "Compatibility"
 msgstr "相容性"
 
 msgid "Host keyboard mapping"
-msgstr ""
+msgstr "主機鍵盤映射"
 
 msgid "PC-98 key positions"
-msgstr ""
+msgstr "PC-98 鍵盤佈局"
 
 msgid "US ANSI symbols (PC-98 keymap)"
-msgstr ""
+msgstr "US ANSI 符號 (PC-98 按鍵佈局)"
 
 msgid "US ANSI symbols (Plamo Linux)"
-msgstr ""
+msgstr "US ANSI 符號 (Plamo Linux)"
 
 msgid "Initialize memory switch on boot (SW3)"
-msgstr ""
+msgstr "開機時初始化記憶體開關 (SW3)"
 
 msgid "Onboard 26K sound (SW7)"
-msgstr ""
+msgstr "內建 26K 音效卡 (SW7)"
 
 msgid "Onboard: %1"
 msgstr "板載：%1"
@@ -1867,7 +1873,13 @@ msgid "You are loading an unsupported configuration"
 msgstr "正在載入一個不受支援的組態"
 
 msgid "CPU type filtering based on selected machine is disabled for this emulated machine.\n\nThis makes it possible to choose a CPU that is otherwise incompatible with the selected machine. However, you may run into incompatibilities with the machine BIOS or other software.\n\nEnabling this setting is not officially supported and any bug reports filed may be closed as invalid."
-msgstr "此模擬電腦停用了基於選定電腦的 CPU 類型過濾。\n\n能夠選中與所選機器本不相容的 CPU，但是可能會遇到與機器 BIOS 或其他軟體不相容的問題。\n\n啟用此設定不受官方支援，並且提交的任何錯誤報告可能會視為無效而結案。"
+msgstr ""
+"此模擬電腦停用了基於選定電腦的 CPU 類型過濾。\n"
+"\n"
+"能夠選擇與選定的機器本不相容的 CPU，但是可能會遇到與機器 BIOS "
+"或其他軟體不相容的問題。\n"
+"\n"
+"啟用此設定不受官方支援，並且提交的任何錯誤報告可能會視為無效而結案。"
 
 msgid "Continue"
 msgstr "繼續"
@@ -1969,7 +1981,7 @@ msgid "Configuration read failed"
 msgstr "組態讀取失敗"
 
 msgid "Unable to open the selected configuration file for reading: %1"
-msgstr "無法開啟選取的組態檔進行讀取: %1"
+msgstr "無法開啟選定的組態檔進行讀取: %1"
 
 msgid "Use regular expressions in search box"
 msgstr "在搜尋欄中使用正規表示式"
@@ -2059,7 +2071,7 @@ msgid "Directory does not exist"
 msgstr "目錄不存在"
 
 msgid "A new directory for the system will be created in the selected directory above"
-msgstr "系統的新目錄將會在上述選取的目錄中建立"
+msgstr "系統的新目錄將會在上述選定的目錄中建立"
 
 msgid "System location:"
 msgstr "系統位置:"
@@ -2101,7 +2113,7 @@ msgid "Set &icon…"
 msgstr "設定圖示(&I)…"
 
 msgid "Select an icon"
-msgstr "選擇圖示"
+msgstr "選取圖示"
 
 msgid "C&lone…"
 msgstr "複製(&L)…"
@@ -2128,7 +2140,7 @@ msgid "Directory in use"
 msgstr "使用中的目錄"
 
 msgid "The selected directory is already in use. Please select a different directory."
-msgstr "所選目錄已被使用。請選擇其他目錄。"
+msgstr "選定的目錄已被使用。請選取其他目錄。"
 
 msgid "Create directory failed"
 msgstr "建立目錄失敗"
@@ -2499,7 +2511,7 @@ msgid "Mouse sensitivity:"
 msgstr "滑鼠靈敏度:"
 
 msgid "Select media images from program working directory"
-msgstr "從程式工作目錄中選擇媒體映像"
+msgstr "從程式工作目錄中選取媒體映像"
 
 msgid "PIT mode:"
 msgstr "PIT 模式:"
@@ -2665,7 +2677,7 @@ msgstr "退回到軟體渲染。"
 
 msgid "<html><head/><body><p>When selecting media images (CD-ROM, floppy, etc.) the open dialog will start in the same directory as the 86Box configuration file. This setting will likely only make a difference on macOS.</p></body></html>"
 msgstr ""
-"<html><head/><body><p>當選擇媒體映像 (光碟、軟碟等) 時，開啟對話框會在與 "
+"<html><head/><body><p>當選取媒體映像 (光碟、軟碟等) 時，開啟對話框會在與 "
 "86Box 組態檔相同的目錄中開始。此設定可能只會在 macOS "
 "上有所影響。</p></body></html>"
 
@@ -2676,7 +2688,7 @@ msgid "In order to ensure proper networking functionality, 86Box needs to know i
 msgstr ""
 "為了確保正常的網路功能，86Box 需要知道這部機器是否被移動或複製。\n"
 "\n"
-"如果您不確定，請選擇「我已複製這部機器」。"
+"如果您不確定，請選取「我已複製這部機器」。"
 
 msgid "I Moved It"
 msgstr "我已移動這部機器"
@@ -3104,6 +3116,27 @@ msgstr "環繞聲模組"
 msgid "SB Address"
 msgstr "SB 位址"
 
+msgid "SB Address (SW1-3)"
+msgstr "SB 位址 (SW1-3)"
+
+msgid "SB IRQ (SW4-5)"
+msgstr "SB IRQ (SW4-5)"
+
+msgid "Initial DMA"
+msgstr "初始 DMA"
+
+msgid "Enable OPN (SW6, JP4/JP5)"
+msgstr "啟用 OPN (SW6, JP4/JP5)"
+
+msgid "OPN Address (SW7)"
+msgstr "OPN 位址 (SW7)"
+
+msgid "OPN IRQ (SW8-9)"
+msgstr "OPN IRQ (SW8-9)"
+
+msgid "Enable ASP (JP2/JP3)"
+msgstr "啟用 ASP (JP2/JP3)"
+
 msgid "Adlib Address"
 msgstr "Adlib 位址"
 
@@ -3330,7 +3363,7 @@ msgid "Danish"
 msgstr "丹麥語"
 
 msgid "Always at selected speed"
-msgstr "固定以所選速度運作"
+msgstr "固定以選定速度運作"
 
 msgid "BIOS setting + Hotkeys (off during POST)"
 msgstr "BIOS 設定 + 熱鍵 (POST 期間關閉)"
@@ -4153,13 +4186,13 @@ msgid "System Default"
 msgstr "系統預設"
 
 msgid "Resampler:"
-msgstr ""
+msgstr "重新取樣率:"
 
 msgid "fastest, lowest quality"
-msgstr ""
+msgstr "最快，最低品質"
 
 msgid "slowest, best quality"
-msgstr ""
+msgstr "最慢，最高品質"
 
 msgid "Unable to open image or folder \"%s\"."
 msgstr "無法開啟影映或資料夾 \"%s\"。"
@@ -4392,7 +4425,7 @@ msgid "VFIO: Administrator rights are required to give 86Box access to the passe
 msgstr "VFIO: 要求管理員權限以使 86Box 能取存透通裝置。繼續？"
 
 msgid "These devices were not selected, but share an IOMMU group with a selected device, so they will be bound as well:"
-msgstr "這些裝置未被選用，但與被選用裝置共用 IOMMU 群組，所以亦將被繫結:"
+msgstr "這些裝置未被選定，但與被選定裝置共用 IOMMU 群組，所以亦將被繫結:"
 
 msgid "VFIO %s: IOMMU group %d also contains %s, which the host needs. The group will not be bound to vfio-pci."
 msgstr "VFIO %s: IOMMU 群組 %d 中也包含 %s，此為主機所需。該群組將不被繫結至 vfio-"
@@ -4494,7 +4527,7 @@ msgid "Filled %1 of %2 bytes with %3 (%4 were not writable RAM or video memory).
 msgstr "以 %3 填入 %2 位元組的 %1 (%4 為不可寫入之主記憶體或顯示記憶體)。"
 
 msgid " Selected: %1 bytes (%2 were skipped)."
-msgstr " 已選取: %1 位元組 (%2 被略過)。"
+msgstr " 已選定: %1 位元組 (%2 被略過)。"
 
 msgid "Edit byte"
 msgstr "編輯位元組"
@@ -4658,7 +4691,7 @@ msgid "Viewer message"
 msgstr "檢視器訊息"
 
 msgid "Selected range"
-msgstr "選取範圍"
+msgstr "選定範圍"
 
 msgid "Debugger commands"
 msgstr "除錯器命令"
@@ -4670,7 +4703,7 @@ msgid "Debugger command"
 msgstr "除錯器命令"
 
 msgid "help — commands; Up/Down — history; . — selected address"
-msgstr "help — 命令列表；Up/Down — 歷史記錄；. — 選取位址"
+msgstr "help — 命令列表；Up/Down — 歷史記錄；. — 選定位址"
 
 msgid "Commands share the memory viewer's address space and selection. Type help for commands."
 msgstr "除錯器命令與記憶體檢視器共用位址空間及選取。輸入 help 以顯示命令列表。"
@@ -4755,7 +4788,7 @@ msgstr ""
 "run | pause | step [count]\n"
 "space physical|linear | goto address | db [address [length]] (最大 1000 (16 "
 "進制) 位元組)\n"
-"write address byte [byte ...] | dump (opens selection export)\n"
+"write address byte [byte ...] | dump (打開選取匯出)\n"
 "dbio [address [length]] | writeio address byte [byte ...] "
 "(裝置副作用；要求暫停)\n"
 "u address (線性反組譯) | follow on|off\n"
@@ -5035,7 +5068,7 @@ msgid "Mount folder as a temporary floppy"
 msgstr "將資料夾載掛成臨時軟碟機"
 
 msgid "The selected drive does not support folder mounting."
-msgstr "選取的磁碟機不支援資料夾載掛。"
+msgstr "選定的磁碟機不支援資料夾載掛。"
 
 msgid "The contents exceed the capacity of the configured floppy drive."
 msgstr "內容超出軟碟機組態的容量。"
@@ -5134,10 +5167,10 @@ msgid "now in port %1"
 msgstr "現位於埠 %1"
 
 msgid "Accurate"
-msgstr "精確"
+msgstr "精準"
 
 msgid "Accuracy"
-msgstr "精確度"
+msgstr "精準度"
 
 msgid "These settings are only needed by software that depends on very specific hardware behavior. They can greatly reduce performance."
 msgstr "此些設定僅由高度特定硬體依賴之軟體所需要，可預期造成性能大幅下降。"
@@ -5147,7 +5180,7 @@ msgstr "追踪浮點運算單元指令及資料指標"
 
 msgid "Runs the 8088, 8086, V20 and V30 on the older 86Box cores instead of the cycle-exact XTCE ones. Faster and less accurate."
 msgstr "運行舊版 8088、8086、V20 及 V30 的 86Box 模擬核心而非週期精確的 XTCE "
-"核心。快速但精確度較低。"
+"核心。快速但精準度較低。"
 
 msgid "Use the legacy 8088/8086/V20/V30 cores"
 msgstr "使用舊版 8088/8086/V20/V30 核心"
@@ -5157,8 +5190,8 @@ msgstr ""
 "可程式化計時器 (PIT) 模擬運作方式:\n"
 "部分軟體讀取其計數器以求得精準計時。\n"
 "\n"
-"自動: 為選取的機器取用推薦模式。\n"
-"精確: 計數器每時脈加一，如同真實晶片但較慢。\n"
+"自動: 為選定的機器取用推薦模式。\n"
+"精準: 計數器每時脈加一，如同真實晶片但較慢。\n"
 "快速: 只在需要時新計數器，可能造成時序敏感的軟體運作異常。"
 
 msgid "Translates guest code into host code in blocks instead of interpreting it one instruction at a time. Much faster, and required by the fastest processors."
@@ -5166,7 +5199,8 @@ msgstr "客體處理器指令碼以區塊而非逐一指令轉譯。執行速度
 "必需使用。"
 
 msgid "Runs these processors on the faster interpreter used for the 486 instead of their own, more accurate one. Has no effect while the dynamic recompiler is on."
-msgstr "為模擬的處理器使用 486 高速直譯器而非對應型號的直譯器。選用動態重編譯時無效。"
+msgstr "為模擬的處理器使用 486 "
+"高速直譯器而非對應型號，更加精準的直譯器。選用動態重編譯時無效。"
 
 msgid "Emulates the FPU's 80-bit arithmetic, rounding and exceptions exactly, instead of the faster but less precise 64-bit approximation."
 msgstr "確實模擬浮點運算單元之 80 位元運算、捨入及異常，而非快速但低精確度的 64 "
@@ -5211,9 +5245,6 @@ msgstr "留空將由系統環境變數 PATH 指定路徑中找尋 FFmpeg。"
 
 msgid "Executables"
 msgstr "可執行檔"
-
-msgid "Audio backend:"
-msgstr "音訊後端:"
 
 msgid "Host bridge"
 msgstr "主機橋接"
@@ -5903,7 +5934,7 @@ msgid "Wave port"
 msgstr "波形埠"
 
 msgid "Mix rear channels into the stereo output"
-msgstr "將後置聲道音到立體聲輸出"
+msgstr "將後置聲道混音到立體聲輸出"
 
 msgid "Game port"
 msgstr "遊戲埠"
@@ -6133,98 +6164,68 @@ msgstr "線性插補 (200 行圖形模式)"
 msgid "0% (black)"
 msgstr "0% (黑)"
 
-msgid "OpenAL Soft on %1"
-msgstr ""
-
 msgid "Hardware Monitor"
-msgstr ""
+msgstr "硬體監測"
 
 msgid "Generic"
-msgstr ""
+msgstr "通用"
 
 msgid "RS-MIDI Sound Module"
-msgstr ""
+msgstr "RS-MIDI 音效模組"
 
 msgid "Computer interface"
-msgstr ""
+msgstr "電腦介面"
 
 msgid "Any bit rate"
-msgstr ""
+msgstr "任意位元率"
 
 msgid "PC-1 (31250 bps, NEC PC-9800)"
-msgstr ""
+msgstr "PC-1 (31250 bps, NEC PC-9800)"
 
 msgid "PC-2 (38400 bps, IBM PC/AT)"
-msgstr ""
+msgstr "PC-2 (38400 bps, IBM PC/AT)"
 
 msgid "PC-9861K serial board"
-msgstr ""
+msgstr "PC-9861K 序列板"
 
 msgid "Channel 2 (COM2) interrupt"
-msgstr ""
+msgstr "通道 2 (COM2) 中斷"
 
-msgid "Channel 2 (COM2) bit rate"
-msgstr ""
+msgid "Channel 2 (COM2) bit rate (bps)"
+msgstr "通道 2 (COM2) 位元率 (bps)"
 
 msgid "Channel 3 (COM3) interrupt"
-msgstr ""
+msgstr "通道 3 (COM3) 中斷"
 
-msgid "Channel 3 (COM3) bit rate"
-msgstr ""
-
-msgid "INT0 (IRQ 3)"
-msgstr ""
-
-msgid "INT1 (IRQ 5)"
-msgstr ""
-
-msgid "INT2 (IRQ 6)"
-msgstr ""
-
-msgid "INT3 (IRQ 9)"
-msgstr ""
-
-msgid "INT41 (IRQ 10)"
-msgstr ""
-
-msgid "INT5 (IRQ 12)"
-msgstr ""
-
-msgid "INT6 (IRQ 13)"
-msgstr ""
-
-msgid "75 bps"
-msgstr ""
-
-msgid "150 bps"
-msgstr ""
-
-msgid "300 bps"
-msgstr ""
-
-msgid "600 bps"
-msgstr ""
-
-msgid "1200 bps"
-msgstr ""
-
-msgid "2400 bps"
-msgstr ""
-
-msgid "4800 bps"
-msgstr ""
-
-msgid "9600 bps"
-msgstr ""
-
-msgid "19200 bps"
-msgstr ""
-
-msgid "38400 bps"
-msgstr ""
+msgid "Channel 3 (COM3) bit rate (bps)"
+msgstr "通道 3 (COM3) 位元率 (bps)"
 
 msgid "PC-98 Window Accelerator Board"
-msgstr ""
+msgstr "PC-98 視窗加速板"
 
-msgid "NEC Window Accelerator Board B3 (PC-9801-96)"
-msgstr ""
+msgid "[C-BUS] NEC Window Accelerator Board B (PC-9801-85, S3 86c928)"
+msgstr "[C-BUS] NEC 視窗加速板 B (PC-9801-85, S3 86c928)"
+
+msgid "[C-BUS] NEC Window Accelerator Board B3 (PC-9801-96, Cirrus Logic GD5428)"
+msgstr "[C-BUS] NEC 視窗加速板 B3 (PC-9801-96, Cirrus Logic GD5428)"
+
+msgid "[MATE Local] NEC Window Accelerator Board A2 (PC-9821A-E11, Matrox MGA-II)"
+msgstr "[MATE Local] NEC 視窗加速板 A2 (PC-9821A-E11, Matrox MGA-II)"
+
+msgid "B3 VRAM window address (SW1-1, SW1-2)"
+msgstr "B3 顯示記憶體視窗位址 (SW1-1、SW1-2)"
+
+msgid "OPN timer flag compatibility"
+msgstr "OPN 計時器旗標相容模式"
+
+msgid "TFTP folder:"
+msgstr "TFTP 資料夾:"
+
+msgid "Boot file:"
+msgstr "開機檔案:"
+
+msgid "Select TFTP folder"
+msgstr "選取 TFTP 資料夾"
+
+msgid "Select boot file"
+msgstr "選取開機檔案"

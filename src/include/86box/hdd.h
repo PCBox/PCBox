@@ -256,7 +256,8 @@ extern const char *hdd_lpt_bridge_get_name(int bridge);
 extern int         cdrom_lpt_bridge_valid(int bridge);
 
 extern hard_disk_t  hdd[HDD_SLOTS];
-extern unsigned int hdd_table[128][3];
+#define HDD_TABLE_COUNT 134
+extern unsigned int hdd_table[HDD_TABLE_COUNT + 1][3];
 extern hdd_preset_t hdd_speed_presets[];
 extern const int    hdd_speed_presets_num;
 
@@ -359,6 +360,9 @@ const char        *hdd_preset_getname(int preset);
 extern const char *hdd_preset_get_internal_name(int preset);
 extern int         hdd_preset_is_generic(int preset);
 extern uint32_t    hdd_preset_get_rpm(int preset);
+extern uint32_t    hdd_preset_get_tracks(int preset);
+extern uint32_t    hdd_preset_get_hpc(int preset);
+extern uint32_t    hdd_preset_get_spt(int preset);
 extern int         hdd_preset_get_from_internal_name(char *s);
 extern int         hdd_preset_is_nec_scsi1(int preset);
 extern int         hdd_preset_default_nec_scsi1(void);

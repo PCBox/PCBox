@@ -157,18 +157,33 @@ CDROMName(int type)
     int dvd  = cdrom_get_dvd_speed(type);
     int hd   = cdrom_get_hd_speed(type);
     QStringList parts;
-    if (cd > 0 && cd != -1) parts << QString("%1x CD-ROM").arg(cd);
-    if (cdr) parts << QString("CD-R");
-    if (cdrw) parts << QString("CD-RW");
-    if (dvd > 0 && dvd != -1) parts << QString("%1x DVD-ROM").arg(dvd);
+    if (cd > 0 && cd != -1)
+        parts << QString((dvd != 0) ? "%1x CD" : "%1x").arg(cd);
+
+    if (cdrw)
+        parts << QString("CD-RW");
+    else if (cdr)
+        parts << QString("CD-R");
+
+    if (dvd > 0 && dvd != -1)
+        parts << QString("%1x DVD").arg(dvd);
+    else if (dvd == -1)
+        parts << QString("DVD");
+
     if (hd > 0 && hd != -1) {
         if (cdrom_drive_types[type].hd_type == 1)
-            parts << QString("%1x HD DVD-ROM").arg(hd);
+            parts << QString("%1x HD").arg(hd);
         else
-            parts << QString("%1x Blu-ray").arg(hd);
+            parts << QString("%1x BD").arg(hd);
+    } else if (hd == -1) {
+        if ((cdrom_drive_types[type].hd_type == 1) || (QString(cdrom_drive_types[type].internal_name) == "86ultra"))
+            parts << QString("HD");
+
+        if (cdrom_drive_types[type].hd_type == 0)
+            parts << QString("BD");
     }
     if (!parts.isEmpty())
-        name += " (" + parts.join(" / ") + ")";
+        name += " (" + parts.join("/") + ")";
     return name;
 }
 
@@ -990,6 +1005,57 @@ SettingsFloppyCDROM::on_comboBoxChannel_activated(int)
 void
 SettingsFloppyCDROM::on_comboBoxCDROMType_activated(int)
 {
+    int type = ui->comboBoxCDROMType->currentData().toUInt();
+    auto current = ui->treeViewCDROM->selectionModel()->currentIndex();
+
+    setCDROMType(ui->treeViewCDROM->model(),
+                 current,
+                 type);
+    ui->treeViewCDROM->resizeColumnToContents(2);
+
+    int speed = cdrom_get_speed(type);
+    if (speed == -1) {
+        speed = cdrom[current.row()].speed;
+    }
+    /* Unlimited capacity */
+    ui->checkBoxUnlimitedCapacity->setChecked(!current.siblingAtColumn(1).data(Qt::UserRole + 4).toUInt());
+
+    /* CD / DVD / HD speeds */
+    auto setSpeed = [](QComboBox *box, int fixed, int userVal, int turboThreshold) {
+        bool selectable = (fixed == -1);
+        box->setEnabled(selectable);
+        int val = selectable ? userVal : fixed;
+        if (selectable && val >= turboThreshold)
+            val = box->itemData(box->count() - 1).toInt(); /* Turbo item */
+        int idx = box->findData(val);
+        if (idx >= 0) box->setCurrentIndex(idx);
+    };
+    int userCd  = current.siblingAtColumn(1).data(Qt::UserRole).toUInt();
+    int userDvd = current.siblingAtColumn(1).data(Qt::UserRole + 2).toUInt();
+    int userHd  = current.siblingAtColumn(1).data(Qt::UserRole + 3).toUInt();
+    setSpeed(ui->comboBoxCDSpeed, cdrom_get_speed(type), userCd, 73);
+    setSpeed(ui->comboBoxDVDSpeed, cdrom_get_dvd_speed(type), userDvd, 17);
+    setSpeed(ui->comboBoxHDBDSpeed, cdrom_get_hd_speed(type), userHd, 3);
+
+    auto idx = ui->treeViewCDROM->selectionModel()->currentIndex();
+    setCDROMSpeed(ui->treeViewCDROM->model(), idx.siblingAtColumn(1), speed);
+    /* Persist effective speeds into the model */
+    ui->treeViewCDROM->model()->setData(idx.siblingAtColumn(1), ui->comboBoxDVDSpeed->currentData().toUInt(), Qt::UserRole + 2);
+    ui->treeViewCDROM->model()->setData(idx.siblingAtColumn(1), ui->comboBoxHDBDSpeed->currentData().toUInt(), Qt::UserRole + 3);
+
+    setCDROMBus(ui->treeViewCDROM->model(),
+                ui->treeViewCDROM->selectionModel()->currentIndex(),
+                ui->comboBoxBus->currentData().toUInt(), type,
+                ui->comboBoxChannel->currentData().toUInt());
+}
+
+void
+SettingsFloppyCDROM::on_comboBoxCDROMType_currentIndexChanged(int index)
+{
+    if (index < 0) {
+        return;
+    }
+
     int type = ui->comboBoxCDROMType->currentData().toUInt();
     auto current = ui->treeViewCDROM->selectionModel()->currentIndex();
 
