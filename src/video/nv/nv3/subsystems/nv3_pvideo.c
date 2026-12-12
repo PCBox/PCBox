@@ -221,7 +221,7 @@ nv3_pvideo_draw(svga_t *svga, int displine)
     uint32_t  yf   = (uint32_t) line * ystep + ((((offs >> 4) & 3) == 1) ? 512 : ((((offs >> 4) & 3) == 2) ? 1024 : 0));
     uint32_t  row0 = start + (yf >> 11) * pitch;
     int       fy   = blur ? ((yf >> 3) & 0xFF) : 0;
-    uint32_t *p    = &(buffer32->line[displine])[svga->x_add];
+    uint32_t *p    = &(svga->monitor->target_buffer->line[displine])[svga->x_add];
 
     for (int x = (ox < 0) ? -ox : 0; x < w; x++) {
         int sx = ox + x;

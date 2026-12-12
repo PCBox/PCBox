@@ -218,7 +218,7 @@ nv3_render_write_surface(uint32_t addr, uint32_t val, uint32_t cpp)
             *(uint32_t *) &nv3->nvbase.svga.vram[addr] = val;
             break;
     }
-    nv3->nvbase.svga.changedvram[addr >> 12] = changeframecount;
+    nv3->nvbase.svga.changedvram[addr >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
 }
 
 /* Clipping: the destination canvas always, the user clip (class 0x05) for
@@ -848,7 +848,7 @@ nv3_render_store_row(uint32_t addr, int32_t n, uint32_t cpp, uint32_t val)
             break;
     }
     for (uint32_t a = addr & ~0xFFFu; a < addr + (uint32_t) n * cpp; a += 0x1000)
-        nv3->nvbase.svga.changedvram[a >> 12] = changeframecount;
+        nv3->nvbase.svga.changedvram[a >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
 }
 
 /* What a plain copy stores for a pixel p read from a surface of the destination's format:
@@ -924,7 +924,7 @@ nv3_render_copy_run(const nv3_render_copy_t *c)
                     d[i] = (uint8_t) ((s[i] & c->vmask) | c->vor);
             }
             for (uint32_t a = addr & ~0xFFFu; a < addr + c->row_bytes; a += 0x1000)
-                nv3->nvbase.svga.changedvram[a >> 12] = changeframecount;
+                nv3->nvbase.svga.changedvram[a >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
         }
     }
 }
@@ -1023,7 +1023,7 @@ nv3_render_copy_row(const nv3_render_setup_t *st, uint32_t addr, const uint32_t 
             break;
     }
     for (uint32_t a = addr & ~0xFFFu; a < addr + (uint32_t) n * st->cpp; a += 0x1000)
-        nv3->nvbase.svga.changedvram[a >> 12] = changeframecount;
+        nv3->nvbase.svga.changedvram[a >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
 }
 
 /* Draw a pixel given a colour in the object's own colour format */

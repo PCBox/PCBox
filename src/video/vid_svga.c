@@ -2107,10 +2107,8 @@ svga_close(svga_t *svga)
         svga_pri = NULL;
 }
 
-/* The window's address to the plane address: inline for svga's own reads
-   and writes, every one of which takes it; svga_decode_addr for the cards'. */
-static __inline uint32_t
-svga_decode_addr_here(svga_t *svga, uint32_t addr, int write)
+uint32_t
+svga_decode_addr(svga_t *svga, uint32_t addr, int write)
 {
     int memory_map_mode = (svga->gdcreg[6] >> 2) & 3;
 
@@ -2155,11 +2153,6 @@ svga_decode_addr_here(svga_t *svga, uint32_t addr, int write)
     return addr;
 }
 
-uint32_t
-svga_decode_addr(svga_t *svga, uint32_t addr, int write)
-{
-    return svga_decode_addr_here(svga, addr, write);
-}
 /* On this decode, odd/even selects the plane with host A0 and the word
    within that plane with the active-low VGA page bit. */
 static inline uint32_t
@@ -2180,48 +2173,14 @@ svga_write_common(uint32_t addr, uint8_t val, uint8_t linear, void *priv)
     uint8_t count;
     uint8_t i, orig_i;
 
-    /* The plain planar write: the window banked, write mode 0 with every
-       bit, no rotation, logical operation or set/reset, the planes not
-       chained, nothing of the card's in the way -- what a DOS game in mode X
-       or Y does for each byte -- straight to the planes the map mask
-       enables. The same as the general path below takes for it, without
-       its tests for everything else. */
-    if (!linear && !xga_active && !(svga->adv_flags & (FLAG_ADDR_BY8 | FLAG_ADDR_BY16 | FLAG_EXT_WRITE | FLAG_LATCH8)) &&
-        !svga->chain4 && !svga->chain2_write && !svga->fb_only && (svga->writemode == 0) && (svga->gdcreg[8] == 0xff) &&
-        !(svga->gdcreg[3] & 0x1f) && (!svga->gdcreg[1] || svga->set_reset_disabled) && !svga->translate_address) {
-        cycles -= svga->monitor->mon_video_timing_write_b;
-        addr = svga_decode_addr_here(svga, addr, 1);
-        if (addr == 0xffffffff)
-            return;
-        if (!(svga->gdcreg[6] & 1))
-            svga->fullchange = 2;
-        if (!writemask2)
-            return;
-        addr = (addr << 2) & svga->decode_mask;
-        if (addr >= svga->vram_max)
-            return;
-        addr &= svga->vram_mask;
-        svga->changedvram[addr >> 12] = svga->monitor->mon_changeframecount;
-        if (writemask2 & 1)
-            svga->vram[addr] = val;
-        if (writemask2 & 2)
-            svga->vram[addr | 1] = val;
-        if (writemask2 & 4)
-            svga->vram[addr | 2] = val;
-        if (writemask2 & 8)
-            svga->vram[addr | 3] = val;
-        return;
-    }
-
     if (svga->adv_flags & FLAG_ADDR_BY8)
         writemask2 = svga->seqregs[2];
 
     cycles -= video_timing_get(&svga->timing)->write_b;
 
     if (!linear) {
-        if (xga_active) /* the XGA's memory test, only with one */
-            xga_write_test(addr, val, svga);
-        addr = svga_decode_addr_here(svga, addr, 1);
+        xga_write_test(addr, val, svga);
+        addr = svga_decode_addr(svga, addr, 1);
         if (addr == 0xffffffff) {
             svga_log("WriteCommon Over.\n");
             return;
@@ -2423,7 +2382,7 @@ svga_read_common(uint32_t addr, uint8_t linear, void *priv)
 
     if (!linear) {
         (void) xga_read_test(addr, svga);
-        addr = svga_decode_addr_here(svga, addr, 0);
+        addr = svga_decode_addr(svga, addr, 0);
         if (addr == 0xffffffff)
             return 0xff;
     }
@@ -2907,11 +2866,9 @@ svga_writew_common(uint32_t addr, uint16_t val, uint8_t linear, void *priv)
     cycles -= video_timing_get(&svga->timing)->write_w;
 
     if (!linear) {
-        if (xga_active) {
-            xga_write_test(addr, val & 0xff, svga);
-            xga_write_test(addr + 1, val >> 8, svga);
-        }
-        addr = svga_decode_addr_here(svga, addr, 1);
+        xga_write_test(addr, val & 0xff, svga);
+        xga_write_test(addr + 1, val >> 8, svga);
+        addr = svga_decode_addr(svga, addr, 1);
 
         if (addr == 0xffffffff)
             return;
@@ -2973,13 +2930,11 @@ svga_writel_common(uint32_t addr, uint32_t val, uint8_t linear, void *priv)
     cycles -= video_timing_get(&svga->timing)->write_l;
 
     if (!linear) {
-        if (xga_active) {
-            xga_write_test(addr, val & 0xff, svga);
-            xga_write_test(addr + 1, (val >> 8) & 0xff, svga);
-            xga_write_test(addr + 2, (val >> 16) & 0xff, svga);
-            xga_write_test(addr + 3, (val >> 24) & 0xff, svga);
-        }
-        addr = svga_decode_addr_here(svga, addr, 1);
+        xga_write_test(addr, val & 0xff, svga);
+        xga_write_test(addr + 1, (val >> 8) & 0xff, svga);
+        xga_write_test(addr + 2, (val >> 16) & 0xff, svga);
+        xga_write_test(addr + 3, (val >> 24) & 0xff, svga);
+        addr = svga_decode_addr(svga, addr, 1);
 
         if (addr == 0xffffffff)
             return;
@@ -3062,7 +3017,7 @@ svga_readw_common(uint32_t addr, uint8_t linear, void *priv)
     if (!linear) {
         (void) xga_read_test(addr, svga);
         (void) xga_read_test(addr + 1, svga);
-        addr = svga_decode_addr_here(svga, addr, 0);
+        addr = svga_decode_addr(svga, addr, 0);
         if (addr == 0xffffffff)
             return 0xffff;
     }
@@ -3116,7 +3071,7 @@ svga_readl_common(uint32_t addr, uint8_t linear, void *priv)
         (void) xga_read_test(addr + 1, svga);
         (void) xga_read_test(addr + 2, svga);
         (void) xga_read_test(addr + 3, svga);
-        addr = svga_decode_addr_here(svga, addr, 0);
+        addr = svga_decode_addr(svga, addr, 0);
         if (addr == 0xffffffff)
             return 0xffffffff;
     }

@@ -501,7 +501,7 @@ nv3_d3d_mark(const nv3_d3d_dstate_t *st, int32_t y, int32_t x0, int32_t x1)
         uint32_t a1  = row + (uint32_t) x1 * st->bpp;
 
         for (uint32_t a = a0 & ~0xFFFu; a <= a1; a += 0x1000)
-            nv3->nvbase.svga.changedvram[(a & vm) >> 12] = changeframecount;
+            nv3->nvbase.svga.changedvram[(a & vm) >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
     }
 }
 

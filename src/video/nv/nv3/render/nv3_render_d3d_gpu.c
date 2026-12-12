@@ -591,7 +591,7 @@ gpu_complete(nv3_gpu_t *g, gpu_slot_t *sl)
             memcpy(vram + sl->pdown[i].srcOffset, stage + sl->pdown[i].srcOffset, sl->pdown[i].size);
         g->row_bytes += sl->pdown[i].size;
         for (uint32_t a = sl->pdown[i].srcOffset & ~0xFFFu; a < sl->pdown[i].srcOffset + sl->pdown[i].size; a += 0x1000)
-            nv3->nvbase.svga.changedvram[a >> 12] = changeframecount;
+            nv3->nvbase.svga.changedvram[a >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
     }
     g->us_copy += nv_gpu_now_us() - t1;
     sl->pending = 0;

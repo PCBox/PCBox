@@ -400,7 +400,7 @@ static uint8_t
 nv4_mmio_readb(uint32_t addr, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_read_b;
+    cycles -= video_timing_get(&nv4->svga.timing)->read_b;
     return nv4_mmio_read(nv4, addr - nv4->mmio_base, 1);
 }
 
@@ -408,7 +408,7 @@ static uint16_t
 nv4_mmio_readw(uint32_t addr, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_read_w;
+    cycles -= video_timing_get(&nv4->svga.timing)->read_w;
     return nv4_mmio_read(nv4, addr - nv4->mmio_base, 2);
 }
 
@@ -416,7 +416,7 @@ static uint32_t
 nv4_mmio_readl(uint32_t addr, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_read_l;
+    cycles -= video_timing_get(&nv4->svga.timing)->read_l;
     return nv4_mmio_read(nv4, addr - nv4->mmio_base, 4);
 }
 
@@ -424,7 +424,7 @@ static void
 nv4_mmio_writeb(uint32_t addr, uint8_t val, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_write_b;
+    cycles -= video_timing_get(&nv4->svga.timing)->write_b;
     nv4_mmio_write(nv4, addr - nv4->mmio_base, val, 1);
 }
 
@@ -432,7 +432,7 @@ static void
 nv4_mmio_writew(uint32_t addr, uint16_t val, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_write_w;
+    cycles -= video_timing_get(&nv4->svga.timing)->write_w;
     nv4_mmio_write(nv4, addr - nv4->mmio_base, val, 2);
 }
 
@@ -440,7 +440,7 @@ static void
 nv4_mmio_writel(uint32_t addr, uint32_t val, void *priv)
 {
     nv4_t *nv4 = (nv4_t *) priv;
-    cycles -= nv4->svga.monitor->mon_video_timing_write_l;
+    cycles -= video_timing_get(&nv4->svga.timing)->write_l;
     nv4_mmio_write(nv4, addr - nv4->mmio_base, val, 4);
 }
 
@@ -939,7 +939,7 @@ nv4_init(const device_t *info)
        reaches instance memory only through PRAMIN, which hides it. */
     nv4->ramin_flip = nv4->vram_size - 64;
 
-    video_inform(VIDEO_FLAG_TYPE_SPECIAL, nv4->is_agp ? &timing_nv4_agp : &timing_nv4_pci);
+    video_inform_card(&nv4->svga.timing, nv4->is_agp ? &timing_nv4_agp : &timing_nv4_pci, VIDEO_FLAG_TYPE_SPECIAL, video_monitor_pending);
 
     svga_init(info, &nv4->svga, nv4, nv4->vram_size,
               nv4_recalctimings, nv4_vga_in, nv4_vga_out,
