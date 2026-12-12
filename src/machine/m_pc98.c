@@ -859,6 +859,14 @@ pc98_keyboard_host(uint16_t scan, int down, void *priv)
     thread_release_mutex(d->kbd_lock);
 }
 
+/* Mirror the LED byte (bit 0 NUM, bit 2 CAPS, bit 3 KANA, as MAME's
+ * pc98_kbd.cpp documents it) on the status bar's indicators. */
+static void
+pc98_kbd_update_leds(const pc98_mb_t *d)
+{
+    keyboard_update_states(!!(d->kbd_leds & 0x04u), d->kbd_leds & 0x01u, 0, !!(d->kbd_leds & 0x08u));
+}
+
 /* The keyboards of the 486 boards take host commands, each answered with
  * ACK (FAh) or NAK (FCh) through the same FIFO as the key codes, as NP2kai's
  * keystat.c and MAME's pc98_kbd.cpp model them:
@@ -893,6 +901,7 @@ pc98_kbd_command(pc98_mb_t *d, uint8_t data)
             pc98_kbd_queue(d, (uint8_t) (0x70u | d->kbd_leds));
         } else if ((data & 0xf0u) == 0x70u) {
             d->kbd_leds = data & 0x0fu;
+            pc98_kbd_update_leds(d);
             pc98_kbd_queue(d, 0xfa);
         }
     } else {
@@ -2479,6 +2488,34 @@ pc98_fdc_serve_sis(pc98_mb_t *d, unsigned bank)
     return 1;
 }
 
+/* MSR D3-D0 (DnB): a drive is busy in seek mode from the start of its SEEK or
+ * RECALIBRATE until SENSE INTERRUPT STATUS has taken the seek end.  Here the
+ * seek completes at once, so that is the time its result sits in a queue.  It
+ * is one 765 behind both identities, so both queues count.  NEC's Windows 95
+ * floppy driver (HSFLOP.PDR) reads the MSR in its interrupt handler and takes
+ * a seek end as its own only with one of these bits set; otherwise it files
+ * the status as a ready change and waits for the seek until its timeout,
+ * forever retrying the recalibrate before its first READ ID.
+ *
+ * Only seek ends (ST0 SE set) count. A READY change (ST0 C0h + unit, queued by
+ * pc98_fdc_ready_poll) leaves DnB clear, and HSFLOP relies on that: with DnB
+ * set it takes the interrupt for a seek end, finds SE clear and drops it, so a
+ * disk swap never reached its media-change flag and Windows 95 went on using
+ * the previous disk's cached sectors. */
+static uint8_t
+pc98_fdc_seek_busy(const pc98_mb_t *d)
+{
+    uint8_t busy = 0u;
+
+    for (unsigned bank = 0; bank < 2u; bank++) {
+        for (unsigned n = 0; n < d->sis_q_n[bank]; n++) {
+            if (d->sis_q[bank][n][0] & 0x20u)
+                busy |= (uint8_t) (1u << (d->sis_q[bank][n][0] & 3u));
+        }
+    }
+    return busy;
+}
+
 static void
 pc98_seek_irq_640_tick(void *priv)
 {
@@ -2881,12 +2918,12 @@ fdc_in(uint16_t port, void *priv)
                 /* While this identity owns a buffered SIS result, report a result
                  * phase independently of the other identity. */
                 if (d->sis_res_n[bank])
-                    return 0xd0u;
+                    return 0xd0u | pc98_fdc_seek_busy(d);
                 /* A wrapper-owned seek is parameter-driven even though the generic
                  * core is idle.  Expose CB while its parameters are being accepted. */
                 if (d->wrapper_seek_need)
-                    return 0x90u;
-                return fdc_read(4, d->fdc);
+                    return 0x90u | pc98_fdc_seek_busy(d);
+                return fdc_read(4, d->fdc) | pc98_fdc_seek_busy(d);
             }
         case 0x92:
         case 0xca:
@@ -4237,6 +4274,14 @@ pc98_cpu_reset_out(uint16_t port, uint8_t val, void *priv)
           !!(d->sys_port_c & PC98_SYS_C_SHUT0),
           !!(d->sys_port_c & PC98_SYS_C_SHUT1));
 
+    /* With SHUT0 set the reset is a restart rather than a return from
+     * protected mode, and the firmware boots from scratch.  The onboard IDE
+     * BIOS then expects its drives in their power-on state (see
+     * pc9821ap_ide_restart()); the protected-mode returns all clear SHUT0
+     * first, and they must leave the drives alone. */
+    if (d->sys_port_c & PC98_SYS_C_SHUT0)
+        pc9821ap_ide_restart();
+
 #if PC98_LOG_ENABLED
     /* The ITF sizes extended memory by walking a protected-mode descriptor
      * upward in 128 KiB steps, then resets the CPU through this port and, back
@@ -4697,6 +4742,8 @@ pc98_mb_reset(void *priv)
     d->rs_iir_toggle = d->rs_msr_delta = d->rs_sig_irq_latched = 0;
     d->rs_msr_prev = pc98_rs_modem_bits_active(d);
     pc98_rs_update_clock(d);
+    d->kbd_leds = 0;
+    pc98_kbd_update_leds(d);
     pc98_kbd_clear(d);
     for (uint8_t ch = 0; ch < 4; ch++) {
         dma[ch].page_h = 0;
@@ -4961,16 +5008,18 @@ pc98_mb_init(const device_t *info)
     i8251_set_status_callbacks(d->usart_rs, d, pc98_rs_line, pc98_rs_line, pc98_rs_line);
 
     /* COM2 and COM3 are the two channels of a PC-9861K expansion board;
-     * the board is fitted while either is enabled. */
-    {
-        uint32_t board = 0;
+     * the board is fitted while either is enabled.  A fitted board decodes
+     * both channels, as the real one does: Windows 95's detection (SYSDETMG
+     * DetectCOM2COM3) finds the board through channel 2 and then registers
+     * channel 3 as well, with the IRQ read from its jumper bits at 0B2h.  With
+     * channel 3 undecoded, 0B2h read FFh, which put it on INT6 (IRQ 13) over
+     * the bus mouse.  A disabled slot leaves its channel with nothing
+     * attached. */
+    if (com_ports[1].enabled || com_ports[2].enabled) {
+        const uint32_t board = PC9861K_CFG(0, machine_get_config_int("pc9861k_ch2_irq"), machine_get_config_int("pc9861k_ch2_baud")) |
+                               PC9861K_CFG(1, machine_get_config_int("pc9861k_ch3_irq"), machine_get_config_int("pc9861k_ch3_baud"));
 
-        if (com_ports[1].enabled)
-            board |= PC9861K_CFG(0, machine_get_config_int("pc9861k_ch2_irq"), machine_get_config_int("pc9861k_ch2_baud"));
-        if (com_ports[2].enabled)
-            board |= PC9861K_CFG(1, machine_get_config_int("pc9861k_ch3_irq"), machine_get_config_int("pc9861k_ch3_baud"));
-        if (board != 0)
-            device_add_params(&pc9861k_device, (void *) (uintptr_t) board);
+        device_add_params(&pc9861k_device, (void *) (uintptr_t) board);
     }
 
     /* The PC-9821Xe10's 2nd CCU, on the COM4 slot: a 16550 at 238h-23Fh on

@@ -6045,7 +6045,7 @@ s3_accel_in(uint16_t port, void *priv)
             if (s3->chip >= S3_86C928) {
                 if (s3_enable_fifo(s3))
                     s3_wait_fifo_idle(s3);
-                return s3->accel.desty_axstp >> 8;
+                return (s3->accel.desty_axstp >> 8) & 0x3f; /* 14-bit register, bits 15-14 read 0 */
             }
             break;
 
@@ -6062,7 +6062,7 @@ s3_accel_in(uint16_t port, void *priv)
             if (s3->chip >= S3_86C928) {
                 if (s3_enable_fifo(s3))
                     s3_wait_fifo_idle(s3);
-                return s3->accel.destx_distp >> 8;
+                return (s3->accel.destx_distp >> 8) & 0x3f;
             }
             break;
 
@@ -6075,7 +6075,7 @@ s3_accel_in(uint16_t port, void *priv)
         case 0x92e9:
             if (s3_enable_fifo(s3))
                 s3_wait_fifo_idle(s3);
-            return s3->accel.err_term >> 8;
+            return (s3->accel.err_term >> 8) & 0x3f;
 
         case 0x9548:
         case 0x96e8:
@@ -10108,126 +10108,91 @@ s3_accel_start(int count, int cpu_input, uint32_t mix_dat, uint32_t cpu_data, vo
 
         case 9: /*Polyline/2-Point Line (Vision868/968 and Trio64 only)*/
             {
-                int error;
-
                 if ((s3->chip != S3_TRIO64) && (s3->chip != S3_VISION968) && (s3->chip != S3_VISION868))
                     break;
 
                 if (!cpu_input) {
-                    s3->accel.dx = ABS(s3->accel.destx_distp - s3->accel.cur_x);
-                    if (s3->accel.destx_distp & 0x1000)
-                        s3->accel.dx |= ~0xfff;
-                    s3->accel.dy = ABS(s3->accel.desty_axstp - s3->accel.cur_y);
-                    if (s3->accel.desty_axstp & 0x1000)
-                        s3->accel.dy |= ~0xfff;
+                    /* A Bresenham line from CUR to DEST (Vision968 5.4.3.11, p. 5-25). The chip works out the
+                       parameters as the books tell software to for a line (MAX and MIN of the distances,
+                       the error term 1 lower if X goes right: Vision968 ERR_TERM2, p. 2-9), leaves them
+                       in MAJ_AXIS_PCNT, DESTY_AXSTP, DESTX_DIASTP and ERR_TERM, and draws MAX + 1 pixels,
+                       so both end points, the last one unless CMD bit 2 is set (real Vision968). */
+                    int adx;
+                    int ady;
 
                     s3->accel.cx = (int16_t) (s3->accel.cur_x & 0xfff);
                     s3->accel.cy = (int16_t) (s3->accel.cur_y & 0xfff);
+                    s3->accel.dx = (s3->accel.destx_distp & 0xfff) - s3->accel.cx;
+                    s3->accel.dy = (s3->accel.desty_axstp & 0xfff) - s3->accel.cy;
+                    adx          = ABS(s3->accel.dx);
+                    ady          = ABS(s3->accel.dy);
+
+                    s3->accel.maj_axis_pcnt = MAX(adx, ady);
+                    s3->accel.desty_axstp   = 2 * MIN(adx, ady);
+                    s3->accel.destx_distp   = 2 * (MIN(adx, ady) - MAX(adx, ady));
+                    s3->accel.err_term      = 2 * MIN(adx, ady) - MAX(adx, ady) - (s3->accel.dx > 0);
+                    s3->accel.sx            = (ady > adx); /* Y major */
+                    s3->accel.sy            = s3->accel.maj_axis_pcnt;
                 }
 
                 if ((s3->accel.cmd & 0x100) && !cpu_input)
                     return; /*Wait for data from CPU*/
 
-                if (s3->accel.dx > s3->accel.dy) {
-                    error = s3->accel.dx / 2;
-                    while (s3->accel.cx != s3->accel.destx_distp && count--) {
-                        if (s3_accel_clip(s3, s3_accel_clip_x(s3, s3->accel.cx & 0xfff), s3->accel.cy & 0xfff, clip_l, clip_r, clip_t, clip_b)) {
-                            src_dat = s3->accel.frgd_color;
+                while (count-- && (s3->accel.sy >= 0)) {
+                    if (s3_accel_clip(s3, s3_accel_clip_x(s3, s3->accel.cx & 0xfff), s3->accel.cy & 0xfff, clip_l, clip_r, clip_t, clip_b)) {
+                        src_dat = s3->accel.frgd_color;
 
-                            if (s3->accel.multifunc[0xe] & 0x100) {
-                                if (s3->accel.multifunc[0xe] & 0x80) {
-                                    if (src_dat != compare)
-                                        update = 0;
-                                    else
-                                        update = 1;
-                                } else {
-                                    if (src_dat == compare)
-                                        update = 0;
-                                    else
-                                        update = 1;
-                                }
-                            } else
-                                update = 1;
+                        if (s3->accel.multifunc[0xe] & 0x100) {
+                            if (s3->accel.multifunc[0xe] & 0x80) {
+                                if (src_dat != compare)
+                                    update = 0;
+                                else
+                                    update = 1;
+                            } else {
+                                if (src_dat == compare)
+                                    update = 0;
+                                else
+                                    update = 1;
+                            }
+                        } else
+                            update = 1;
 
-                            if (update) {
-                                READ((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
+                        if (update) {
+                            READ((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
 
-                                old_dest_dat = dest_dat;
-                                MIX
+                            old_dest_dat = dest_dat;
+                            MIX
 
-                                if (s3->accel.cmd & 0x10) {
-                                    WRITE((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
-                                }
+                            if ((s3->accel.cmd & 0x10) && (s3->accel.sy || !(s3->accel.cmd & 0x04))) {
+                                WRITE((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
                             }
                         }
-
-                        error -= s3->accel.dy;
-                        if (error < 0) {
-                            error += s3->accel.dx;
-                            if (s3->accel.desty_axstp > s3->accel.cur_y)
-                                s3->accel.cy++;
-                            else
-                                s3->accel.cy--;
-
-                            s3->accel.cy &= 0xfff;
-                        }
-                        if (s3->accel.destx_distp > s3->accel.cur_x)
-                            s3->accel.cx++;
-                        else
-                            s3->accel.cx--;
-
-                        s3->accel.cx &= 0xfff;
                     }
-                } else {
-                    error = s3->accel.dy / 2;
-                    while (s3->accel.cy != s3->accel.desty_axstp && count--) {
-                        if (s3_accel_clip(s3, s3_accel_clip_x(s3, s3->accel.cx & 0xfff), s3->accel.cy & 0xfff, clip_l, clip_r, clip_t, clip_b)) {
-                            src_dat = s3->accel.frgd_color;
 
-                            if (s3->accel.multifunc[0xe] & 0x100) {
-                                if (s3->accel.multifunc[0xe] & 0x80) {
-                                    if (src_dat != compare)
-                                        update = 0;
-                                    else
-                                        update = 1;
-                                } else {
-                                    if (src_dat == compare)
-                                        update = 0;
-                                    else
-                                        update = 1;
-                                }
-                            } else
-                                update = 1;
-
-                            if (update) {
-                                READ((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
-
-                                old_dest_dat = dest_dat;
-                                MIX
-
-                                if (s3->accel.cmd & 0x10) {
-                                    WRITE((s3->accel.cy * s3->width * x_mul) + (s3->accel.cx * x_mul), dest_dat);
-                                }
-                            }
-                        }
-
-                        error -= s3->accel.dx;
-                        if (error < 0) {
-                            error += s3->accel.dy;
-                            if (s3->accel.destx_distp > s3->accel.cur_x)
-                                s3->accel.cx++;
-                            else
-                                s3->accel.cx--;
-
-                            s3->accel.cx &= 0xfff;
-                        }
-                        if (s3->accel.desty_axstp > s3->accel.cur_y)
-                            s3->accel.cy++;
-                        else
-                            s3->accel.cy--;
-
-                        s3->accel.cy &= 0xfff;
+                    if (!s3->accel.sy) {
+                        s3->accel.sy = -1; /* done */
+                        break;
                     }
+
+                    if (s3->accel.sx) {
+                        s3->accel.cy += (s3->accel.dy < 0) ? -1 : 1;
+                        if (s3->accel.err_term >= 0) {
+                            s3->accel.err_term = (int16_t) (s3->accel.err_term + s3->accel.destx_distp);
+                            s3->accel.cx += (s3->accel.dx < 0) ? -1 : 1;
+                        } else
+                            s3->accel.err_term = (int16_t) (s3->accel.err_term + s3->accel.desty_axstp);
+                    } else {
+                        s3->accel.cx += (s3->accel.dx < 0) ? -1 : 1;
+                        if (s3->accel.err_term >= 0) {
+                            s3->accel.err_term = (int16_t) (s3->accel.err_term + s3->accel.destx_distp);
+                            s3->accel.cy += (s3->accel.dy < 0) ? -1 : 1;
+                        } else
+                            s3->accel.err_term = (int16_t) (s3->accel.err_term + s3->accel.desty_axstp);
+                    }
+
+                    s3->accel.sy--;
+                    s3->accel.cx &= 0xfff;
+                    s3->accel.cy &= 0xfff;
                 }
                 s3->accel.cur_x = s3->accel.cx;
                 s3->accel.cur_y = s3->accel.cy;
@@ -10388,7 +10353,8 @@ s3_accel_start(int count, int cpu_input, uint32_t mix_dat, uint32_t cpu_data, vo
             if ((s3->accel.cmd & 0x100) && !cpu_input)
                 return; /*Wait for data from CPU*/
 
-            if (s3->accel.ropmix & 0x100) {
+            /* Mono pattern table for the packed 24 bpp CPU transfer path below only. */
+            if (s3->is_24bpp && (s3->accel.ropmix & 0x100)) {
                 switch (s3->accel.cmd & 0x600) {
                     case 0x000:
                     case 0x600:
@@ -10611,40 +10577,12 @@ s3_accel_start(int count, int cpu_input, uint32_t mix_dat, uint32_t cpu_data, vo
                             break;
                     }
 
-                    if (s3->accel.ropmix & 0x100) { /*Mono pattern used*/
-                        if (use_rop_mix <= 1)
-                            pat_dat = mono_pattern[s3->accel.py & 7][s3->accel.px & 7] ? s3->accel.pat_fg_color : s3->accel.pat_bg_color;
-                        else {
-                            switch (mono_pattern[s3->accel.py & 7][s3->accel.px & 7] ? (frgd_mix & 1) : (bkgd_mix & 1)) {
-                                case 0:
-                                    pat_dat = s3->accel.pat_bg_color;
-                                    break;
-                                case 1:
-                                    pat_dat = s3->accel.pat_fg_color;
-                                    break;
-                                default:
-                                    break;
-                            }
-                        }
-                    } else {
-                        switch ((mix_dat & mix_mask) ? frgd_mix : bkgd_mix) {
-                            case 0:
-                                pat_dat = s3->accel.bkgd_color;
-                                break;
-                            case 1:
-                                pat_dat = s3->accel.frgd_color;
-                                break;
-                            case 2:
-                                pat_dat = cpu_dat;
-                                break;
-                            case 3:
-                                READ(s3->accel.pattern + (s3->accel.px * x_mul), pat_dat);
-                                break;
-
-                            default:
-                                break;
-                        }
-                    }
+                    /* The 8x8 pattern at PAT_X/PAT_Y, aligned to the screen (column x & 7, line y & 7),
+                       whatever the source; a mono pattern pixel selects PAT_FG_COLOR when it has all the
+                       RD_MASK bits, else PAT_BG_COLOR (Vision968 5.4.3.18 and table 2-1). */
+                    READ(srcbase + ((((s3->accel.pat_y & 0xfff) + (s3->accel.dy & 7)) * s3->width) + (s3->accel.pat_x & 0xfff) + (s3->accel.dx & 7)) * x_mul, pat_dat);
+                    if (s3->accel.ropmix & 0x100)
+                        pat_dat = ((pat_dat & rd_mask) == rd_mask) ? s3->accel.pat_fg_color : s3->accel.pat_bg_color;
 
                     if (s3->accel.multifunc[0xe] & 0x100) {
                         if (s3->accel.multifunc[0xe] & 0x80) {
@@ -10717,14 +10655,15 @@ s3_accel_start(int count, int cpu_input, uint32_t mix_dat, uint32_t cpu_data, vo
 
                     s3->accel.sy--;
 
-                    if (cpu_input)
-                        return;
-
+                    /* After the last line, also with a CPU source (real Vision968). */
                     if (s3->accel.sy < 0) {
                         s3->accel.destx_distp = s3->accel.dx;
                         s3->accel.desty_axstp = s3->accel.dy;
                         return;
                     }
+
+                    if (cpu_input)
+                        return;
                 }
             }
             break;
