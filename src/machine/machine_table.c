@@ -13320,7 +13320,6 @@ const machine_t machines[] = {
         .ide_device               = &ide_pc9821ap_device,
         .aliases                  = { "PC-9821AP2", "PC98AP2", "" }
     },
-#ifdef PC98_EXPERIMENTAL
     /* Supplied getitf98 BX4 firmware.  Onboard CL-GD5430 window accelerator
        on an internal PCI bus (no slots) served by the bank-0 PCI BIOS; the
        PMC is not implemented. */
@@ -13429,7 +13428,6 @@ const machine_t machines[] = {
         .ide_device               = &ide_pc9801bx4_device,
         .aliases = { "PC-9821XE10", "PC98XE10", "" }
     },
-#endif
 
     /* Socket 3 (PCI) machines */
     /* 486 machines which utilize the PCI bus */
@@ -26318,7 +26316,7 @@ const machine_t machines[] = {
             .max_multi   = 5.5
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_APM | MACHINE_ACPI | MACHINE_SOUND | MACHINE_USB, /* Machine has internal video: ATI Rage IIc AGP (onboard variant not yet emulated) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_APM | MACHINE_ACPI | MACHINE_SOUND | MACHINE_USB | MACHINE_VIDEO,
         .ram       = {
             .min  = 8192,
             .max  = 524288,
@@ -26339,7 +26337,7 @@ const machine_t machines[] = {
         .device                   = &delhi3_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
-        .vid_device               = NULL,
+        .vid_device               = &mach64gtc_agp_onboard_device,
         .snd_device               = &cs4235_onboard_device,
         .net_device               = NULL,
         .pci_flags                = PCI_CONFIG_TYPE_1,
@@ -28227,7 +28225,7 @@ const machine_t machines[] = {
             .max_multi   = 5.0
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_NIC, /* Machine has internal video: ATI Rage IIc AGP (onboard variant not yet emulated) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_NIC | MACHINE_VIDEO,
         .ram       = {
             .min  = 8192,
             .max  = 524288,
@@ -28248,7 +28246,7 @@ const machine_t machines[] = {
         .device                   = &optiplexe1_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
-        .vid_device               = NULL,
+        .vid_device               = &mach64gtc_agp_onboard_device,
         .snd_device               = &cs4236b_onboard_device,
         .net_device               = &threec905_onboard_device,
         .pci_flags                = PCI_CONFIG_TYPE_1,
@@ -28457,7 +28455,7 @@ const machine_t machines[] = {
             .max_multi   = 5.0
         },
         .bus_flags = MACHINE_PS2_AGP | MACHINE_BUS_USB,
-        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB, /* Machine has internal video: ATI Rage IIc AGP (onboard variant not yet emulated) */
+        .flags     = MACHINE_AGP_INTERNAL | MACHINE_IDE_DUAL | MACHINE_SOUND | MACHINE_APM | MACHINE_ACPI | MACHINE_USB | MACHINE_VIDEO,
         .ram       = {
             .min  = 8192,
             .max  = 262144,
@@ -28478,7 +28476,7 @@ const machine_t machines[] = {
         .device                   = &como_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
-        .vid_device               = NULL,
+        .vid_device               = &mach64gtc_agp_onboard_device,
         .snd_device               = &cs4235_onboard_device,
         .net_device               = NULL,
         .pci_flags                = PCI_CONFIG_TYPE_1,

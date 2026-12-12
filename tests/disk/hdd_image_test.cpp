@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@ extern "C" {
 #include <86box/hdd.h>
 #include <86box/path.h>
 #include <86box/plat.h>
+extern int qcow2_test_syncs;
 }
 
 namespace {
@@ -107,6 +109,26 @@ TEST_F(HddImage, NewRawImageHasConfiguredCapacityAndZeroFilledContents)
     const auto actual = read_image();
     ASSERT_EQ(actual.size(), 4 * cylinder_bytes);
     EXPECT_TRUE(std::all_of(actual.begin(), actual.end(), [](uint8_t b) { return b == 0; }));
+}
+
+// A guest's cache flush is a sync point only with safe writes; otherwise
+// it just hands the writes to the operating system.
+TEST_F(HddImage, GuestFlushSyncsOnlyWithSafeWrites)
+{
+    const auto data = pattern(512);
+    for (const int safe : { 0, 1 }) {
+        SCOPED_TRACE(safe);
+        hdd[0].safe_writes = static_cast<uint8_t>(safe);
+        ASSERT_EQ(hdd_image_load(0), 1);
+        ASSERT_EQ(hdd_image_write(0, 3, 1, const_cast<uint8_t *>(data.data())), 0);
+        qcow2_test_syncs = 0;
+        ASSERT_EQ(hdd_image_flush(0), 0);
+        EXPECT_EQ(qcow2_test_syncs, safe);
+        const auto contents = read_image();
+        ASSERT_GE(contents.size(), 4 * 512u);
+        EXPECT_TRUE(std::equal(data.begin(), data.end(), contents.begin() + 3 * 512)) << "the write reached the file";
+        hdd_image_close(0);
+    }
 }
 
 TEST_F(HddImage, ExistingRawImageMatchingGeometryKeepsAllContents)
@@ -266,6 +288,261 @@ TEST_F(HddImage, Linear512RawImageSupportsSasiBlockAccess)
     EXPECT_EQ(blk, rd);
 }
 
+// Data I/O through hdd_image_read/write must match a flat model for every
+// format, including multi-sector runs that cross VHD block boundaries and mix
+// allocated and never-written sectors.
+class HddImageIo : public HddImage {
+protected:
+    static constexpr uint32_t sectors = 4 * 4 * 17 * 8; /* hdd[0] below */
+
+    void configure(const std::filesystem::path &path, uint32_t vhd_blocksize = 0)
+    {
+        const auto filename = path.string();
+        ASSERT_LT(filename.size(), sizeof(hdd[0].fn));
+        std::memcpy(hdd[0].fn, filename.c_str(), filename.size() + 1);
+        hdd[0].spt           = 17;
+        hdd[0].hpc           = 4;
+        hdd[0].tracks        = 4 * 8;
+        hdd[0].vhd_blocksize = vhd_blocksize;
+    }
+
+    static void fill(std::vector<uint8_t> &buf, uint32_t sector, uint32_t count, uint8_t salt)
+    {
+        for (uint32_t s = 0; s < count; ++s)
+            for (uint32_t i = 0; i < 512; ++i)
+                buf[s * 512 + i] = static_cast<uint8_t>((sector + s) * 31 + i * 7 + salt);
+    }
+
+    // Write a fixed pattern of runs (single sectors, block-crossing runs,
+    // overlapping rewrites) and mirror them into the model.
+    void write_runs(std::vector<uint8_t> &model, uint8_t salt)
+    {
+        static const struct {
+            uint32_t sector, count;
+        } runs[] = {
+            { 0, 1 }, { 5, 3 }, { 100, 40 }, { 120, 200 }, /* crosses 128-sector blocks */
+            { 383, 2 }, { 1000, 1 }, { 1001, 128 }, { 2000, 175 }, { sectors - 3, 3 },
+        };
+        for (const auto &r : runs) {
+            std::vector<uint8_t> buf(r.count * 512);
+            fill(buf, r.sector, r.count, salt);
+            ASSERT_EQ(hdd_image_write(0, r.sector, r.count, buf.data()), 0)
+                << "write " << r.sector << "+" << r.count;
+            std::memcpy(model.data() + static_cast<size_t>(r.sector) * 512, buf.data(), buf.size());
+        }
+    }
+
+    void expect_matches(const std::vector<uint8_t> &model)
+    {
+        // Whole disk in one call, then odd-sized chunks.
+        std::vector<uint8_t> all(model.size(), 0xcc);
+        ASSERT_EQ(hdd_image_read(0, 0, sectors, all.data()), 0);
+        ASSERT_TRUE(all == model) << "whole-disk read differs";
+
+        for (uint32_t s = 0; s < sectors;) {
+            const uint32_t n = std::min<uint32_t>(sectors - s, 1 + (s * 13) % 300);
+            std::vector<uint8_t> buf(n * 512, 0xcc);
+            ASSERT_EQ(hdd_image_read(0, s, n, buf.data()), 0);
+            ASSERT_TRUE(std::equal(buf.begin(), buf.end(), model.begin() + static_cast<size_t>(s) * 512))
+                << "chunk read differs at " << s << "+" << n;
+            s += n;
+        }
+    }
+
+    void round_trip(const std::filesystem::path &path, uint32_t vhd_blocksize)
+    {
+        configure(path, vhd_blocksize);
+        ASSERT_EQ(hdd_image_load(0), 1);
+        ASSERT_EQ(hdd_image_get_last_sector(0), sectors - 1);
+
+        std::vector<uint8_t> model(static_cast<size_t>(sectors) * 512, 0);
+        ASSERT_NO_FATAL_FAILURE(write_runs(model, 0x11));
+        ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+        ASSERT_NO_FATAL_FAILURE(write_runs(model, 0x5a)); /* rewrite allocated sectors */
+        ASSERT_EQ(hdd_image_zero(0, 130, 20), 0);
+        std::memset(model.data() + 130 * 512, 0, 20 * 512);
+        ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+
+        // Everything must have reached the file, not just a buffer.
+        hdd_image_close(0);
+        configure(path, vhd_blocksize);
+        ASSERT_EQ(hdd_image_load(0), 1);
+        ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+        hdd_image_close(0);
+    }
+};
+
+TEST_F(HddImageIo, RawRoundTrip)
+{
+    round_trip(directory / "io.img", 0);
+}
+
+TEST_F(HddImageIo, HdiRoundTrip)
+{
+    const auto path = directory / "io.hdi";
+    hdd_image_create_params_t params = {};
+    const auto path_str = path.string();
+    params.path        = path_str.c_str();
+    params.format      = IMG_FMT_HDI;
+    params.cylinders   = 4 * 8;
+    params.heads       = 4;
+    params.spt         = 17;
+    params.sector_size = 512;
+    ASSERT_EQ(hdd_image_create(&params), HDD_IMAGE_OK);
+    round_trip(path, 0);
+}
+
+TEST_F(HddImageIo, FixedVhdRoundTrip)
+{
+    round_trip(directory / "io_fixed.vhd", 0);
+}
+
+TEST_F(HddImageIo, DynamicVhdRoundTripSmallBlocks)
+{
+    // 128-sector blocks would be the smallest real case; use the 86Box small
+    // block size, and the write runs still cross block boundaries.
+    round_trip(directory / "io_dyn.vhd", HDD_VHD_BLOCK_SMALL);
+}
+
+TEST_F(HddImageIo, DynamicVhdRoundTripLargeBlocks)
+{
+    round_trip(directory / "io_dyn_large.vhd", HDD_VHD_BLOCK_LARGE);
+}
+
+TEST_F(HddImageIo, DifferencingVhdMergesParentAndChild)
+{
+    const auto parent = directory / "parent.vhd";
+    const auto child  = directory / "child.vhd";
+
+    configure(parent, HDD_VHD_BLOCK_SMALL);
+    ASSERT_EQ(hdd_image_load(0), 1);
+    std::vector<uint8_t> model(static_cast<size_t>(sectors) * 512, 0);
+    ASSERT_NO_FATAL_FAILURE(write_runs(model, 0x21));
+    hdd_image_close(0);
+
+    hdd_image_create_params_t params = {};
+    const auto child_str  = child.string();
+    const auto parent_str = parent.string();
+    params.path           = child_str.c_str();
+    params.format         = IMG_FMT_VHD_DIFF;
+    params.vhd_parent     = parent_str.c_str();
+    params.vhd_blocksize  = HDD_VHD_BLOCK_SMALL;
+    ASSERT_EQ(hdd_image_create(&params), HDD_IMAGE_OK);
+
+    configure(child, HDD_VHD_BLOCK_SMALL);
+    ASSERT_EQ(hdd_image_load(0), 1);
+    ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+
+    // Child writes that partially cover parent runs and empty areas.
+    static const struct {
+        uint32_t sector, count;
+    } runs[] = { { 4, 2 }, { 110, 30 }, { 500, 600 }, { 2100, 3 } };
+    for (const auto &r : runs) {
+        std::vector<uint8_t> buf(r.count * 512);
+        fill(buf, r.sector, r.count, 0x77);
+        ASSERT_EQ(hdd_image_write(0, r.sector, r.count, buf.data()), 0);
+        std::memcpy(model.data() + static_cast<size_t>(r.sector) * 512, buf.data(), buf.size());
+    }
+    ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+    hdd_image_close(0);
+
+    configure(child, HDD_VHD_BLOCK_SMALL);
+    ASSERT_EQ(hdd_image_load(0), 1);
+    ASSERT_NO_FATAL_FAILURE(expect_matches(model));
+    hdd_image_close(0);
+}
+
+// Host-side timing of the image I/O paths. Disabled by default; run with
+//   hdd_image_tests --gtest_also_run_disabled_tests --gtest_filter=*Benchmark*
+class HddImageBenchmark : public HddImage {
+protected:
+    static constexpr uint32_t bench_sectors = 63 * 16 * 130; /* ~64 MiB */
+
+    void configure(const std::filesystem::path &path, uint32_t vhd_blocksize)
+    {
+        const auto filename = path.string();
+        std::memcpy(hdd[0].fn, filename.c_str(), filename.size() + 1);
+        hdd[0].spt           = 63;
+        hdd[0].hpc           = 16;
+        hdd[0].tracks        = 130;
+        hdd[0].vhd_blocksize = vhd_blocksize;
+    }
+
+    template <typename F>
+    static double seconds(F &&f)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        f();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    }
+
+    static void report(const char *image, const char *what, double s, double mib)
+    {
+        std::printf("[bench] %-8s %-34s %8.3f s %9.1f MiB/s\n", image, what, s, mib / s);
+    }
+
+    void run(const char *name, const std::filesystem::path &path, uint32_t vhd_blocksize)
+    {
+        std::vector<uint8_t> buf(128 * 512);
+        fill_buffer(buf);
+        const double mib = bench_sectors / 2048.0;
+
+        configure(path, vhd_blocksize);
+        ASSERT_EQ(hdd_image_load(0), 1);
+
+        report(name, "first write, 128-sector calls", seconds([&] {
+                   for (uint32_t s = 0; s + 128 <= bench_sectors; s += 128)
+                       ASSERT_EQ(hdd_image_write(0, s, 128, buf.data()), 0);
+               }), mib);
+        report(name, "rewrite, 1-sector calls", seconds([&] {
+                   for (uint32_t s = 0; s < bench_sectors; s++)
+                       ASSERT_EQ(hdd_image_write(0, s, 1, buf.data()), 0);
+               }), mib);
+        report(name, "rewrite, 128-sector calls", seconds([&] {
+                   for (uint32_t s = 0; s + 128 <= bench_sectors; s += 128)
+                       ASSERT_EQ(hdd_image_write(0, s, 128, buf.data()), 0);
+               }), mib);
+        report(name, "read, 1-sector calls", seconds([&] {
+                   for (uint32_t s = 0; s < bench_sectors; s++)
+                       ASSERT_EQ(hdd_image_read(0, s, 1, buf.data()), 0);
+               }), mib);
+        report(name, "read, 128-sector calls", seconds([&] {
+                   for (uint32_t s = 0; s + 128 <= bench_sectors; s += 128)
+                       ASSERT_EQ(hdd_image_read(0, s, 128, buf.data()), 0);
+               }), mib);
+
+        uint32_t   rng   = 12345;
+        const int  ops   = 20000;
+        const auto next  = [&rng] { rng = rng * 1103515245u + 12345u; return rng >> 8; };
+        report(name, "random 4K writes", seconds([&] {
+                   for (int i = 0; i < ops; i++)
+                       ASSERT_EQ(hdd_image_write(0, (next() % (bench_sectors / 8)) * 8, 8, buf.data()), 0);
+               }), ops * 4.0 / 1024.0);
+        report(name, "random 4K reads", seconds([&] {
+                   for (int i = 0; i < ops; i++)
+                       ASSERT_EQ(hdd_image_read(0, (next() % (bench_sectors / 8)) * 8, 8, buf.data()), 0);
+               }), ops * 4.0 / 1024.0);
+
+        hdd_image_close(0);
+    }
+
+    static void fill_buffer(std::vector<uint8_t> &buf)
+    {
+        for (size_t i = 0; i < buf.size(); ++i)
+            buf[i] = static_cast<uint8_t>(i * 13 + 1);
+    }
+};
+
+TEST_F(HddImageBenchmark, DISABLED_Raw)
+{
+    run("raw", directory / "bench.img", 0);
+}
+
+TEST_F(HddImageBenchmark, DISABLED_DynamicVhd)
+{
+    run("dyn-vhd", directory / "bench.vhd", HDD_VHD_BLOCK_LARGE);
+}
+
 } // namespace
 
 extern "C" {
@@ -285,6 +562,7 @@ path_get_extension(char *path)
 }
 
 void path_normalize(char *) {}
+void plat_remove(char *path) { std::remove(path); }
 int plat_is_block_device(const char *) { return 0; }
 int64_t plat_get_block_device_size(const char *) { return -1; }
 plat_device_vol_locked_t *plat_lock_volumes(FILE *) { return nullptr; }
