@@ -46,6 +46,7 @@ plat_munmap(void *p, size_t size)
 int            cpu, cpu_use_dynarec, cpu_use_dynarec_fast, fpu_softfloat, fpu_type;
 int            is8086, is_pcjr, inboard386_present, force_10ms, nmi_mask, dump_missing;
 uint32_t       mem_size;
+uint64_t       TIMER_USEC;
 int            pci_burst_time, pci_nonburst_time, agp_burst_time, agp_nonburst_time;
 lapic_t       *current_lapic;
 const device_t lapic_device = { 0 };
@@ -157,6 +158,18 @@ execx86(int32_t c)
 {
     (void) c;
     fatal("Unexpected 8086 CPU");
+}
+void
+execxtce(int32_t c)
+{
+    (void) c;
+    fatal("Unexpected XTCE CPU");
+}
+void
+xtce_reset(int hard)
+{
+    (void) hard;
+    fatal("Unexpected XTCE reset");
 }
 void
 reset_808x(int hard)

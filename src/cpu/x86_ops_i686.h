@@ -87,12 +87,6 @@ sf_fx_save_stor_common(uint32_t fetchdat, int bits)
 
     old_eaaddr = cpu_state.eaaddr;
 
-    if (cpu_state.eaaddr & 0xf) {
-        x386_dynarec_log("Effective address %08X not on 16-byte boundary\n", cpu_state.eaaddr);
-        x86gpf(NULL, 0);
-        return cpu_state.abrt;
-    }
-
     if (fxinst == 1) {
         /* FXRSTOR */
 
@@ -411,14 +405,6 @@ fx_save_stor_common(uint32_t fetchdat, int bits)
         return cpu_state.abrt;
     } else if (fxinst == 4) {
         x86illegal();
-        return cpu_state.abrt;
-    }
-
-    FP_ENTER();
-
-    if (cpu_state.eaaddr & 0xf) {
-        x386_dynarec_log("Effective address %08X not on 16-byte boundary\n", cpu_state.eaaddr);
-        x86gpf(NULL, 0);
         return cpu_state.abrt;
     }
 
