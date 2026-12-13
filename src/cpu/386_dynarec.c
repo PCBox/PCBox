@@ -36,6 +36,7 @@
 #include <86box/plat_unused.h>
 #include <86box/gdbstub.h>
 #include <86box/debugger.h>
+#include <86box/automation.h>
 #ifdef USE_DYNAREC
 #    include "codegen.h"
 #    include "codegen_backend.h"
@@ -1470,7 +1471,7 @@ exec386_dynarec_common(int32_t cycs, const int dbg)
             cycles_old       = cycles;
             oldtsc           = tsc;
             tsc_old          = tsc;
-            if (cpu_force_interpreter || cpu_override_dynarec || cpu_end_block_after_ins || cpu_flush_pending || (!CACHE_ON_DBG(dbg))) /*Interpret block*/
+            if (cpu_force_interpreter || cpu_override_dynarec || cpu_end_block_after_ins || cpu_flush_pending || automation_int_pending || (!CACHE_ON_DBG(dbg))) /*Interpret block*/
             {
                 exec386_dynarec_int();
             } else {
@@ -1619,6 +1620,8 @@ exec386_dynarec_common(int32_t cycs, const int dbg)
             if (gdbstub_instruction())
                 return;
 #    endif
+            if (automation_int_pending)
+                automation_int_check();
             if (DEBUGGER_INSTRUCTION()) {
                 cycles_main -= (cycles_start - cycles);
                 return;
@@ -2084,6 +2087,8 @@ block_ended:
             if (gdbstub_instruction())
                 return;
 #endif
+            if (automation_int_pending)
+                automation_int_check();
             if (DEBUGGER_INSTRUCTION())
                 return;
         }

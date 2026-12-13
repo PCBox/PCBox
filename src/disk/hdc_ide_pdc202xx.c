@@ -6,15 +6,11 @@
  *
  *          This file is part of the 86Box distribution.
  *
- *          Promise PDC20269 and PDC20271: the Ultra133 TX2 and the
- *          FastTrak TX2000.
+ *          Promise PDC20269: the Ultra133 TX2.
  *
- *          THE SAME SILICON TWICE. The two cards differ in what they say
- *          they are and in the option ROM they carry, and in nothing else
- *          this model can see: the FastTrak's array handling is software
- *          on the same registers, and where it lives is on the disks, not
- *          in the chip. So one model serves both, and the identity is a
- *          parameter.
+ *          The card's identity is a parameter, so that the rest of the
+ *          PDC202xx family, which differ mainly in what they say they
+ *          are and in the option ROM they carry, can be added beside it.
  *
  *          WHAT IS PROMISE'S RATHER THAN SFF'S. Underneath, this is an
  *          ordinary bus-master IDE controller and 86Box's own SFF-8038i
@@ -71,7 +67,7 @@
 #define PDC20262_B200B18_ROM "roms/hdd/ide/u66_200b18.bin"
 #define PDC20262_B114_ROM    "roms/hdd/ide/u66_114.bin"
 
-/* Which of the two cards this instance is. */
+/* Which card this instance is. */
 #define PDC_ULTRA133  0
 #define PDC_ULTRA66   1
 
@@ -183,12 +179,9 @@ pdc_log(const char *fmt, ...)
  *
  * The option ROM takes no reading before it starts, which means it assumes
  * the counter is at its top when test mode is entered: it computes the
- * elapsed count as the one's complement of what it reads. The counter is at
- * its top only after a reset, though, which is where pdc_reset() puts it;
- * entering test mode does not reload it (Linux reads the counter before
- * setting the bit and subtracts, which a reload would break). After a warm
- * boot the ROM's measurement therefore includes the previous run, on the
- * real part as here.
+ * elapsed count as the one's complement of what it reads. So the counter
+ * must begin at 0x3FFFFFFF each time the bit goes up, and that is what
+ * latching the timestamp there gives.
  */
 static uint32_t
 pdc_counter(const pdc_t *dev)
@@ -697,12 +690,12 @@ pdc_rom_handler(pdc_t *dev)
     dev->rom_enabled = 0;
     dev->rom_addr    = ((dev->pci_regs[0x33] << 24) | (dev->pci_regs[0x32] << 16) |
                         (dev->pci_regs[0x31] << 8));
-    dev->rom_addr &= (dev->card == PDC_FASTTRAK) ? 0xffff0000 : 0xffffc000;
+    dev->rom_addr &= 0xffffc000;
 
     if ((dev->pci_regs[0x30] & 0x01) && (dev->pci_regs[0x04] & PCI_COMMAND_MEM) &&
         (dev->rom_addr != 0x00000000)) {
         mem_mapping_set_addr(&dev->bios_rom.mapping, dev->rom_addr,
-                             (dev->card == PDC_FASTTRAK) ? 0x10000 : 0x4000);
+                             0x4000);
         mem_mapping_enable(&dev->bios_rom.mapping);
         dev->rom_enabled = 1;
     }
@@ -794,15 +787,14 @@ pdc_pci_write(int func, int addr, UNUSED(int len), uint8_t val, void *priv)
            the window's size must be unwritable here, or firmware reads its
            own ones back, concludes the card wants four gigabytes of the
            address space, and declines to place the ROM at all -- which
-           looks exactly like a card with no ROM on it.
-
-           Sixteen kilobytes on the Ultra, sixty-four on the FastTrak. */
+           looks exactly like a card with no ROM on it. Sixteen kilobytes
+           here. */
         case 0x30:
             dev->pci_regs[0x30] = val & 0x01;
             pdc_rom_handler(dev);
             break;
         case 0x31:
-            dev->pci_regs[0x31] = (dev->card == PDC_FASTTRAK) ? 0x00 : (val & 0xc0);
+            dev->pci_regs[0x31] = val & 0xc0;
             pdc_rom_handler(dev);
             break;
         case 0x32: case 0x33:
@@ -874,11 +866,10 @@ pdc_reset(void *priv)
        "please use compatible mode". */
     dev->pci_regs[0x09] = 0x8f;
 
-    /* WHAT THE CARD SAYS IT IS, and the only thing that distinguishes the
-       two. Promise's driver tests the class against the device identifier
-       and refuses a part that answers with the other one's, so this is not
-       cosmetic. */
-    dev->pci_regs[0x0a] = (dev->card == PDC_FASTTRAK) ? 0x04 : 0x80;
+    /* WHAT THE CARD SAYS IT IS. Promise's driver tests the class against
+       the device identifier and refuses a part whose pair does not match,
+       so this is not cosmetic. */
+    dev->pci_regs[0x0a] = 0x80;
     dev->pci_regs[0x0b] = 0x01;
 
     dev->pci_regs[0x10] = 0x01;
@@ -980,7 +971,7 @@ pdc_init(const device_t *info)
     dev->card    = info->local & 0xff;
     dev->cable80 = !!device_get_config_int("cable80");
 
-    rom_size = (dev->card == PDC_FASTTRAK) ? 0x10000 : 0x4000;
+    rom_size = 0x4000;
     rom_file = device_get_bios_file(info, device_get_config_bios("bios_rev"), 0);
     if ((rom_file == NULL) || (rom_file[0] == '\0'))
         rom_file = (dev->card == PDC_ULTRA66) ? PDC20262_B200B18_ROM
@@ -1043,12 +1034,6 @@ static int
 pdc20269_available(void)
 {
     return rom_present(PDC20269_B15_ROM);
-}
-
-static int
-pdc20271_available(void)
-{
-    return rom_present(PDC20271_B33_ROM);
 }
 
 /* EIGHTY CONDUCTORS OR FORTY, which the chip senses on a pin and which
@@ -1117,34 +1102,6 @@ static const device_config_t pdc20269_config[] = {
                 .local         = 0,
                 .size          = 16384,
                 .files         = { PDC20269_MAXTOR_ROM, "" }
-            },
-            { .files_no = 0 }
-        },
-    },
-    { .name = "", .description = "", .type = CONFIG_END }
-    // clang-format on
-};
-
-static const device_config_t pdc20271_config[] = {
-    // clang-format off
-    PDC_CABLE_OPTION,
-    {
-        .name           = "bios_rev",
-        .description    = "BIOS Revision",
-        .type           = CONFIG_BIOS,
-        .default_string = "b33",
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .bios           = {
-            {
-                .name          = "Version 2.00.33",
-                .internal_name = "b33",
-                .bios_type     = BIOS_NORMAL,
-                .files_no      = 1,
-                .local         = 0,
-                .size          = 65536,
-                .files         = { PDC20271_B33_ROM, "" }
             },
             { .files_no = 0 }
         },

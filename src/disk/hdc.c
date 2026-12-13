@@ -113,11 +113,7 @@ static const struct {
     { &ide_pci_device                       },
     { &ide_pci_2ch_device                   },
     { &pdc20269_device                      },
-<<<<<<< HEAD
-    { &pdc20271_device                      },
-=======
     { &pdc20262_device                      },
->>>>>>> ceceaad9691c212895954c4f313a83ac4384a9cf
     { &ide_w83769f_pci_device               }, /* PCI variant? TODO: to add implement W83759 IDE controller */
     { NULL                                  }
     // clang-format on
