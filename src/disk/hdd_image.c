@@ -92,7 +92,7 @@ hdd_image_log(const char *fmt, ...)
     }
 }
 #else
-#    define hdd_image_log(fmt, ...)
+#    define hdd_image_log(fmt, ...) ((void) 0)
 #endif
 
 static uint16_t
@@ -1784,6 +1784,12 @@ uint32_t
 hdd_image_get_sector_size(uint8_t id)
 {
     return hdd_image_sector_bytes(id);
+}
+
+int
+hdd_image_is_loaded(uint8_t id)
+{
+    return hdd_images[id].loaded;
 }
 
 int

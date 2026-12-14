@@ -949,6 +949,18 @@ msgstr "(無)"
 msgid "Onboard"
 msgstr "內建"
 
+msgid "Onboard %1"
+msgstr ""
+
+msgid "Onboard controller"
+msgstr ""
+
+msgid "No controller"
+msgstr ""
+
+msgid "Size"
+msgstr "大小"
+
 msgid "%1: no free channels"
 msgstr "%1: 無閒置通道"
 
@@ -2555,41 +2567,17 @@ msgstr "%1 (X 軸)"
 msgid "%1 (Y axis)"
 msgstr "%1 (Y 軸)"
 
-msgid "PCI devices"
-msgstr "PCI 裝置"
+msgid "No devices."
+msgstr ""
 
-msgid "&PCI devices…"
-msgstr "PCI 裝置(&P)…"
+msgid "Expansion bus devices"
+msgstr ""
 
-msgid "No PCI devices."
-msgstr "沒有 PCI 裝置。"
+msgid "&Expansion bus devices…"
+msgstr ""
 
-msgid "List of PCI devices:"
-msgstr "PCI 裝置清單:"
-
-msgid "MCA devices"
-msgstr "MCA 裝置"
-
-msgid "&MCA devices…"
-msgstr "MCA 裝置(&M)…"
-
-msgid "No MCA devices."
-msgstr "沒有 MCA 裝置。"
-
-msgid "List of MCA devices:"
-msgstr "MCA 裝置清單:"
-
-msgid "EISA devices"
-msgstr "EISA 裝置"
-
-msgid "&EISA devices…"
-msgstr "EISA 裝置(&E)…"
-
-msgid "No EISA devices."
-msgstr "沒有 EISA 裝置。"
-
-msgid "List of EISA devices:"
-msgstr "EISA 裝置清單:"
+msgid "Download file"
+msgstr ""
 
 msgid "Show non-&primary monitors"
 msgstr "顯示非主要監視器(&P)"
@@ -6229,3 +6217,75 @@ msgstr "選取 TFTP 資料夾"
 
 msgid "Select boot file"
 msgstr "選取開機檔案"
+
+msgid "Display output"
+msgstr ""
+
+msgid "VGA passthrough"
+msgstr ""
+
+msgid "Separate monitor"
+msgstr ""
+
+msgid "Send &underscore"
+msgstr ""
+
+msgid "Type an underscore (Shift+RO)"
+msgstr ""
+
+msgid "%1x"
+msgstr ""
+
+msgid "&Properties…"
+msgstr ""
+
+msgid "CD-ROM drive properties"
+msgstr ""
+
+msgid "Floppy drive properties"
+msgstr ""
+
+msgid "Hard disk properties"
+msgstr ""
+
+msgid "MD DATA drive properties"
+msgstr ""
+
+msgid "Magneto-optical drive properties"
+msgstr ""
+
+msgid "Removable disk drive properties"
+msgstr ""
+
+msgid "Tape drive properties"
+msgstr ""
+
+msgid "FDC %1"
+msgstr ""
+
+msgid "Add a new CD-ROM drive"
+msgstr ""
+
+msgid "Add a new MD DATA drive"
+msgstr ""
+
+msgid "Add a new floppy drive"
+msgstr ""
+
+msgid "Add a new magneto-optical drive"
+msgstr ""
+
+msgid "Add a new removable disk drive"
+msgstr ""
+
+msgid "Add a new tape drive"
+msgstr ""
+
+msgid "No drives"
+msgstr ""
+
+msgid "No free channels"
+msgstr ""
+
+msgid "Parallel port"
+msgstr ""

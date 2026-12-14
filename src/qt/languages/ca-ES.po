@@ -939,6 +939,18 @@ msgstr ""
 msgid "Onboard"
 msgstr ""
 
+msgid "Onboard %1"
+msgstr ""
+
+msgid "Onboard controller"
+msgstr ""
+
+msgid "No controller"
+msgstr ""
+
+msgid "Size"
+msgstr "Mida"
+
 msgid "%1: no free channels"
 msgstr ""
 
@@ -2516,41 +2528,17 @@ msgstr "%1 (eix X)"
 msgid "%1 (Y axis)"
 msgstr "%1 (eix Y)"
 
-msgid "PCI devices"
-msgstr "Dispositius PCI"
+msgid "No devices."
+msgstr ""
 
-msgid "&PCI devices…"
-msgstr "Dispositius PCI…"
+msgid "Expansion bus devices"
+msgstr ""
 
-msgid "No PCI devices."
-msgstr "Cap dispositiu PCI."
+msgid "&Expansion bus devices…"
+msgstr ""
 
-msgid "List of PCI devices:"
-msgstr "Llista de dispositius PCI:"
-
-msgid "MCA devices"
-msgstr "Dispositius MCA"
-
-msgid "&MCA devices…"
-msgstr "Dispositius MCA…"
-
-msgid "No MCA devices."
-msgstr "Cap dispositiu MCA."
-
-msgid "List of MCA devices:"
-msgstr "Llista de dispositius MCA:"
-
-msgid "EISA devices"
-msgstr "Dispositius EISA"
-
-msgid "&EISA devices…"
-msgstr "Dispositius EISA…"
-
-msgid "No EISA devices."
-msgstr "Cap dispositiu EISA."
-
-msgid "List of EISA devices:"
-msgstr "Llista de dispositius EISA:"
+msgid "Download file"
+msgstr ""
 
 msgid "Show non-&primary monitors"
 msgstr "Mostrar monitors no prim&aris"
@@ -6126,4 +6114,76 @@ msgid "Select TFTP folder"
 msgstr ""
 
 msgid "Select boot file"
+msgstr ""
+
+msgid "Display output"
+msgstr ""
+
+msgid "VGA passthrough"
+msgstr ""
+
+msgid "Separate monitor"
+msgstr ""
+
+msgid "Send &underscore"
+msgstr ""
+
+msgid "Type an underscore (Shift+RO)"
+msgstr ""
+
+msgid "%1x"
+msgstr ""
+
+msgid "&Properties…"
+msgstr ""
+
+msgid "CD-ROM drive properties"
+msgstr ""
+
+msgid "Floppy drive properties"
+msgstr ""
+
+msgid "Hard disk properties"
+msgstr ""
+
+msgid "MD DATA drive properties"
+msgstr ""
+
+msgid "Magneto-optical drive properties"
+msgstr ""
+
+msgid "Removable disk drive properties"
+msgstr ""
+
+msgid "Tape drive properties"
+msgstr ""
+
+msgid "FDC %1"
+msgstr ""
+
+msgid "Add a new CD-ROM drive"
+msgstr ""
+
+msgid "Add a new MD DATA drive"
+msgstr ""
+
+msgid "Add a new floppy drive"
+msgstr ""
+
+msgid "Add a new magneto-optical drive"
+msgstr ""
+
+msgid "Add a new removable disk drive"
+msgstr ""
+
+msgid "Add a new tape drive"
+msgstr ""
+
+msgid "No drives"
+msgstr ""
+
+msgid "No free channels"
+msgstr ""
+
+msgid "Parallel port"
 msgstr ""

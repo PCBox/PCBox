@@ -28,11 +28,10 @@
 #include "qt_specifydimensions.h"
 #include "qt_soundgain.hpp"
 #include "qt_midilcd.hpp"
+#include "qt_softkeyboard.hpp"
 #include "qt_preferences.hpp"
 #include "qt_models_common.hpp"
-#include "qt_pcidevicelist.hpp"
-#include "qt_mcadevicelist.hpp"
-#include "qt_eisadevicelist.hpp"
+#include "qt_busdevicelist.hpp"
 #include "qt_memoryviewer.hpp"
 
 #include <QPointer>
@@ -368,6 +367,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->actionMIDI_LCD, &QAction::triggered, this, &MainWindow::showMidiLcd);
     if (config_get_int("MIDI LCD", "visible", 0))
         QTimer::singleShot(0, this, [this] { showMidiLcd(true); });
+    connect(ui->actionSoftware_keyboard, &QAction::triggered, this, &MainWindow::showSoftKeyboard);
+    if (config_get_int("Software Keyboard", "visible", 0))
+        QTimer::singleShot(0, this, [this] { showSoftKeyboard(true); });
     const std::pair<QAction *, int> midiCommands[] = {
         { ui->actionMIDI_reset_GM,      MIDI_CMD_GM_ON         },
         { ui->actionMIDI_reset_GS,      MIDI_CMD_GS_RESET      },
@@ -510,9 +512,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(this, &MainWindow::hardResetCompleted, this, [this]() {
         refreshDisplayRatioActions();
-        ui->actionPCI_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_PCI));
-        ui->actionMCA_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_MCA));
-        ui->actionEISA_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_EISA));
+        ui->actionBus_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_PCI | MACHINE_BUS_MCA | MACHINE_BUS_EISA));
+        if (softKeyboard)
+            softKeyboard->syncMachine();
         ui_update_force_interpreter();
         updateMouseStrings();
         num_label->setVisible(hasLockLeds());
@@ -1212,7 +1214,7 @@ MainWindow::closeEvent(QCloseEvent *event)
         }
         for (int i = 1; i < static_cast<int>(renderers.size()); i++) {
             if (renderers[i]) {
-                auto &settings = *config_get_monitor_settings(i);
+                auto &settings = *renderers[i]->windowSettings();
                 settings.mon_window_w = renderers[i]->windowedGeometry().width();
                 settings.mon_window_h = renderers[i]->windowedGeometry().height();
                 if (QApplication::platformName().contains("wayland"))
@@ -1239,6 +1241,12 @@ MainWindow::closeEvent(QCloseEvent *event)
     if (midiLcd) {
         disconnect(midiLcd, nullptr, this, nullptr);
         midiLcd->saveSettings();
+        config_save();
+    }
+    if (softKeyboard) {
+        disconnect(softKeyboard, nullptr, this, nullptr);
+        softKeyboard->saveSettings();
+        softKeyboard->releaseAllKeys();
         config_save();
     }
 
@@ -1517,8 +1525,8 @@ MainWindow::initRendererMonitorSlot(monitor_t *monitor)
         renderers.resize(monitor_index + 1);
 
     auto &secondaryRenderer = renderers[monitor_index];
-    auto &settings = *config_get_monitor_settings(monitor_index);
     secondaryRenderer = std::make_unique<RendererStack>(nullptr, monitor);
+    auto &settings = *secondaryRenderer->windowSettings();
     monitor->ui_data = secondaryRenderer.get();
     if (secondaryRenderer) {
         auto *renderer = secondaryRenderer.get();
@@ -1544,7 +1552,8 @@ MainWindow::initRendererMonitorSlot(monitor_t *monitor)
 #endif
         if (show_second_monitors) {
             secondaryRenderer->show();
-            if (window_remember) {
+            /* A display seen for the first time under its name has no size yet. */
+            if (window_remember && (settings.mon_window_w > 0) && (settings.mon_window_h > 0)) {
                 secondaryRenderer->setGeometry(settings.mon_window_x < 120 ? 120 : settings.mon_window_x,
                                                settings.mon_window_y < 120 ? 120 : settings.mon_window_y,
                                                settings.mon_window_w > 2048 ? 2048 : settings.mon_window_w,
@@ -1584,7 +1593,7 @@ MainWindow::destroyRendererMonitorSlot(int monitor_index)
         setMainWindowMonitor(0, monitor_index);
 
     if (monitor_index < static_cast<int>(renderers.size()) && renderers[monitor_index]) {
-        auto &settings = *config_get_monitor_settings(monitor_index);
+        auto &settings = *renderers[monitor_index]->windowSettings();
         if (window_remember) {
             settings.mon_window_w = renderers[monitor_index]->windowedGeometry().width();
             settings.mon_window_h = renderers[monitor_index]->windowedGeometry().height();
@@ -1704,6 +1713,12 @@ void
 MainWindow::on_actionCtrl_Alt_Esc_triggered()
 {
     pc_send_cae();
+}
+
+void
+MainWindow::on_actionSend_underscore_triggered()
+{
+    pc_send_underscore();
 }
 
 void
@@ -2231,9 +2246,12 @@ MainWindow::refreshMediaMenu()
     status->setDynarecMenu(dynarecMenu);
     status->setPcCardMenu(pcCardMenu);
     status->refresh(ui->statusbar);
-    ui->actionPCI_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_PCI));
-    ui->actionMCA_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_MCA));
-    ui->actionEISA_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_EISA));
+    ui->actionBus_devices->setVisible(machine_has_bus(machine, MACHINE_BUS_PCI | MACHINE_BUS_MCA | MACHINE_BUS_EISA));
+    if (softKeyboard)
+        softKeyboard->syncMachine();
+    /* The PC-98 has no underscore without the RO key, which most host
+       keyboards lack. */
+    ui->actionSend_underscore->setVisible(machine_has_bus(machine, MACHINE_PC98) > 0);
     updatePowerOffAction();
     ui_update_force_interpreter();
 
@@ -2381,6 +2399,9 @@ bool
 MainWindow::isMainWindowOrRendererActive() const
 {
     if (QMainWindow::isActiveWindow())
+        return true;
+
+    if (softKeyboard && softKeyboard->isActiveWindow())
         return true;
 
     for (const auto &renderer : renderers) {
@@ -2776,7 +2797,7 @@ MainWindow::on_actionRemember_size_and_position_triggered()
         }
         for (int i = 1; i < static_cast<int>(renderers.size()); i++) {
             if (window_remember && renderers[i]) {
-                auto &settings = *config_get_monitor_settings(i);
+                auto &settings = *renderers[i]->windowSettings();
                 settings.mon_window_w = renderers[i]->windowedGeometry().width();
                 settings.mon_window_h = renderers[i]->windowedGeometry().height();
                 settings.mon_window_x = renderers[i]->windowedGeometry().x();
@@ -2984,6 +3005,24 @@ MainWindow::showMidiLcd(bool show)
         });
     }
     midiLcd->setVisible(show);
+}
+
+void
+MainWindow::showSoftKeyboard(bool show)
+{
+    if (!softKeyboard) {
+        if (!show)
+            return;
+        softKeyboard = new SoftKeyboardWindow(this);
+        connect(softKeyboard, &SoftKeyboardWindow::visibilityChanged, this, [this](bool visible) {
+            ui->actionSoftware_keyboard->setChecked(visible);
+            softKeyboard->saveSettings();
+            config_save();
+        });
+    }
+    softKeyboard->setVisible(show);
+    if (show)
+        softKeyboard->raise();
 }
 
 /* The list is built each time the menu opens, as the settings may have
@@ -3312,24 +3351,10 @@ MainWindow::on_actionRenderer_options_triggered()
 }
 
 void
-MainWindow::on_actionPCI_devices_triggered()
+MainWindow::on_actionBus_devices_triggered()
 {
-    if (const auto dlg = new PCIDeviceList(this))
-        dlg->exec();
-}
-
-void
-MainWindow::on_actionMCA_devices_triggered()
-{
-    if (const auto dlg = new MCADeviceList(this))
-        dlg->exec();
-}
-
-void
-MainWindow::on_actionEISA_devices_triggered()
-{
-    if (const auto dlg = new EISADeviceList(this))
-        dlg->exec();
+    BusDeviceList dialog(this);
+    dialog.exec();
 }
 
 void
@@ -3404,8 +3429,8 @@ MainWindow::on_actionShow_non_primary_monitors_triggered()
             if (!renderers[monitor_index])
                 continue;
             secondaryRenderer->show();
-            if (window_remember) {
-                const auto &settings = *config_get_monitor_settings(monitor_index);
+            const auto &settings = *secondaryRenderer->windowSettings();
+            if (window_remember && (settings.mon_window_w > 0) && (settings.mon_window_h > 0)) {
                 secondaryRenderer->setGeometry(settings.mon_window_x < 120 ? 120 : settings.mon_window_x,
                                                settings.mon_window_y < 120 ? 120 : settings.mon_window_y,
                                                settings.mon_window_w > 2048 ? 2048 : settings.mon_window_w,
@@ -3421,7 +3446,7 @@ MainWindow::on_actionShow_non_primary_monitors_triggered()
                 continue;
             secondaryRenderer->hide();
             if (window_remember && renderers[monitor_index]) {
-                auto &settings = *config_get_monitor_settings(monitor_index);
+                auto &settings = *secondaryRenderer->windowSettings();
                 settings.mon_window_w = renderers[monitor_index]->windowedGeometry().width();
                 settings.mon_window_h = renderers[monitor_index]->windowedGeometry().height();
                 settings.mon_window_x = renderers[monitor_index]->windowedGeometry().x();
