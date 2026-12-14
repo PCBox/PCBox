@@ -333,10 +333,12 @@ typedef struct svga_t {
     void *clock_gen;
 
     /* Monitor Index */
-    uint8_t monitor_index;
 
     /* Pointer to monitor */
     monitor_t *monitor;
+
+    /* The card's bus access costs. */
+    video_timing_t timing;
 
     /* Enable LUT mapping of >= 24 bpp modes. */
     int lut_map;
@@ -376,6 +378,16 @@ typedef struct svga_t {
 extern void     ibm8514_set_poll(svga_t *svga);
 extern void     ibm8514_poll(void *priv);
 extern void     ibm8514_recalctimings(svga_t *svga);
+/* For an 8514/A with its own monitor: start or stop its display after the
+   timings changed. The VGA keeps its own display meanwhile. */
+extern void     ibm8514_output_recalctimings(svga_t *svga);
+/* Redraw the whole 8514/A screen, on whichever monitor it draws on, for a
+   change that isn't in its memory, such as its palette. */
+extern void     ibm8514_redraw(svga_t *svga);
+/* How many frames a write to the 8514/A's memory must be redrawn for. */
+extern int      ibm8514_changeframecount(const svga_t *svga);
+/* Whether the 8514/A CRTC is in vertical blanking, as DISP_STAT bit 1 shows. */
+extern int      ibm8514_in_vblank(svga_t *svga);
 extern uint8_t  ibm8514_ramdac_in(uint16_t port, void *priv);
 extern void     ibm8514_ramdac_out(uint16_t port, uint8_t val, void *priv);
 extern void     ibm8514_accel_out_fifo(svga_t *svga, uint16_t port, uint32_t val, int len);
@@ -493,6 +505,7 @@ extern uint8_t bt481_ramdac_in(uint16_t addr, int rs2, void *priv, svga_t *svga)
 extern void    bt481_render_24bpp_lowres(svga_t *svga);
 extern void    bt481_render_24bpp_highres(svga_t *svga);
 extern void    bt481_recalctimings(void *priv, svga_t *svga);
+extern void    bt481_ramdac_set_6_8(void *priv, svga_t *svga, int high);
 
 extern void    bt48x_ramdac_out(uint16_t addr, int rs2, int rs3, uint8_t val, void *priv, svga_t *svga);
 extern uint8_t bt48x_ramdac_in(uint16_t addr, int rs2, int rs3, void *priv, svga_t *svga);
@@ -592,6 +605,7 @@ extern const device_t ibm_rgb528_ramdac_device;
 extern const device_t ch9201_device;
 extern const device_t ch9204_device;
 extern const device_t ics1494m_540_device;
+extern const device_t ics2494m_256_device;
 extern const device_t ics2494an_304_device;
 extern const device_t ics2494an_305_device;
 extern const device_t ics2494an_318_device;

@@ -45,6 +45,27 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME S3.Accel COMMAND s3_accel_tests)
 
+    add_executable(s3_virge_tests
+        vid_s3_virge_test.c
+        vid_s3_test_stubs.c
+    )
+    target_include_directories(s3_virge_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/include
+        ${PROJECT_SOURCE_DIR}/src/cpu
+        ${PROJECT_BINARY_DIR}/src/include
+    )
+    target_compile_options(s3_virge_tests PRIVATE
+        $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-ffunction-sections;-fdata-sections>
+    )
+    target_link_options(s3_virge_tests PRIVATE
+        $<$<PLATFORM_ID:Darwin>:-Wl,-dead_strip>
+        $<$<AND:$<NOT:$<PLATFORM_ID:Darwin>>,$<C_COMPILER_ID:GNU,Clang>>:-Wl,--gc-sections>
+    )
+    if(NOT MSVC)
+        target_link_libraries(s3_virge_tests PRIVATE m)
+    endif()
+    add_test(NAME S3.Virge COMMAND s3_virge_tests)
+
     add_executable(wd90c31_tests
         wd90c31_test.cpp
         ../../src/video/vid_wd90c31.c
@@ -181,6 +202,7 @@ if(BUILD_TESTING)
     # links the svga, VGA and TMS34010 code they use.
     add_executable(gb1024_tests
         vid_gb1024_test.c
+        ../../src/video/ramdac/vid_ramdac_bt481.c
         ../../src/video/vid_svga.c
         ../../src/video/vid_svga_render.c
         ../../src/video/vid_vga.c
@@ -302,7 +324,7 @@ if(BUILD_TESTING)
         ${PROJECT_SOURCE_DIR}/src/include
         ${PROJECT_BINARY_DIR}/src/include
     )
-    if(RDV2X_FOUNDATION)
+    if(RDV2X_FOUNDATION AND RDV2X_REGISTER_RESEARCH_CARDS)
         target_compile_definitions(vid_video_input_tests PRIVATE RDV2X_RESEARCH_CARD)
     endif()
     add_test(NAME VideoInput.Shared COMMAND vid_video_input_tests)
@@ -332,8 +354,8 @@ if(BUILD_TESTING)
             Qt${_vid_qt_major}::Gui
             Qt${_vid_qt_major}::Widgets
         )
-        if(STATIC_BUILD)
-            target_compile_definitions(qt_video_input_image_tests PRIVATE QT_STATIC)
+        get_target_property(_vid_qt_type Qt${_vid_qt_major}::Gui TYPE)
+        if(_vid_qt_type STREQUAL "STATIC_LIBRARY")
             if(TARGET Qt${_vid_qt_major}::QGifPlugin)
                 target_link_libraries(qt_video_input_image_tests PRIVATE Qt${_vid_qt_major}::QGifPlugin)
                 target_compile_definitions(qt_video_input_image_tests PRIVATE HAVE_QT_GIF_PLUGIN)
@@ -405,6 +427,42 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME VideoInput.Bt848Audio COMMAND vid_bt848_tests)
 
+    add_executable(vid_philips_tuner_tests
+        vid_philips_tuner_test.c
+        ../../src/video/vid_philips_tuner.c
+        ../../src/video/vid_tv_station.c
+        ../../src/sound/fm_radio.c
+        ../../src/video/vid_video_input.c
+        ../../src/video/vid_video_input_native.c
+        ../../src/device/i2c.c
+    )
+    set_target_properties(vid_philips_tuner_tests PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(vid_philips_tuner_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/include
+        ${PROJECT_BINARY_DIR}/src/include
+    )
+    if(NOT MSVC)
+        target_link_libraries(vid_philips_tuner_tests PRIVATE m)
+    endif()
+    add_test(NAME VideoInput.PhilipsTuner COMMAND vid_philips_tuner_tests)
+
+    add_executable(vid_tda9850_tests
+        vid_tda9850_test.c
+        ../../src/video/vid_tda9850.c
+        ../../src/video/vid_video_input.c
+        ../../src/video/vid_video_input_native.c
+        ../../src/device/i2c.c
+    )
+    set_target_properties(vid_tda9850_tests PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(vid_tda9850_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/include
+        ${PROJECT_BINARY_DIR}/src/include
+    )
+    if(NOT MSVC)
+        target_link_libraries(vid_tda9850_tests PRIVATE m)
+    endif()
+    add_test(NAME VideoInput.TDA9850 COMMAND vid_tda9850_tests)
+
     add_executable(vid_msp3405d_tests
         vid_msp3405d_test.c
         ../../src/video/vid_msp3405d.c
@@ -415,4 +473,21 @@ if(BUILD_TESTING)
         ${PROJECT_BINARY_DIR}/src/include
     )
     add_test(NAME VideoInput.MSP3405D COMMAND vid_msp3405d_tests)
+
+    # Bt829A decoder: register model through the 86Box I2C bus, status,
+    # output field size and data, decimation.
+    add_executable(vid_bt829_tests
+        vid_bt829_test.c
+        ../../src/video/vid_bt829.c
+        ../../src/device/i2c.c
+    )
+    set_target_properties(vid_bt829_tests PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(vid_bt829_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/include
+        ${PROJECT_BINARY_DIR}/src/include
+    )
+    if(NOT MSVC)
+        target_link_libraries(vid_bt829_tests PRIVATE m)
+    endif()
+    add_test(NAME VideoInput.Bt829 COMMAND vid_bt829_tests)
 endif()

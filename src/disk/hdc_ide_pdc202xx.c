@@ -6,15 +6,11 @@
  *
  *          This file is part of the 86Box distribution.
  *
- *          Promise PDC20269 and PDC20271: the Ultra133 TX2 and the
- *          FastTrak TX2000.
+ *          Promise PDC20269: the Ultra133 TX2.
  *
- *          THE SAME SILICON TWICE. The two cards differ in what they say
- *          they are and in the option ROM they carry, and in nothing else
- *          this model can see: the FastTrak's array handling is software
- *          on the same registers, and where it lives is on the disks, not
- *          in the chip. So one model serves both, and the identity is a
- *          parameter.
+ *          The card's identity is a parameter, so that the rest of the
+ *          PDC202xx family, which differ mainly in what they say they
+ *          are and in the option ROM they carry, can be added beside it.
  *
  *          WHAT IS PROMISE'S RATHER THAN SFF'S. Underneath, this is an
  *          ordinary bus-master IDE controller and 86Box's own SFF-8038i
@@ -68,11 +64,12 @@
 #define PDC20269_B14_ROM    "roms/hdd/ide/u133b14.bin"
 #define PDC20269_B12_ROM    "roms/hdd/ide/u133b12.bin"
 #define PDC20269_MAXTOR_ROM "roms/hdd/ide/u133_maxtor_b10.bin"
-#define PDC20271_B33_ROM    "roms/hdd/ide/fttx2000_20033.bin"
+#define PDC20262_B200B18_ROM "roms/hdd/ide/u66_200b18.bin"
+#define PDC20262_B114_ROM    "roms/hdd/ide/u66_114.bin"
 
-/* Which of the two cards this instance is. */
+/* Which card this instance is. */
 #define PDC_ULTRA133  0
-#define PDC_FASTTRAK  1
+#define PDC_ULTRA66   1
 
 /* The index and data registers sit in the bytes SFF-8038i calls reserved,
    at one and three of each channel's eight. The secondary channel's pair is
@@ -182,12 +179,9 @@ pdc_log(const char *fmt, ...)
  *
  * The option ROM takes no reading before it starts, which means it assumes
  * the counter is at its top when test mode is entered: it computes the
- * elapsed count as the one's complement of what it reads. The counter is at
- * its top only after a reset, though, which is where pdc_reset() puts it;
- * entering test mode does not reload it (Linux reads the counter before
- * setting the bit and subtracts, which a reload would break). After a warm
- * boot the ROM's measurement therefore includes the previous run, on the
- * real part as here.
+ * elapsed count as the one's complement of what it reads. So the counter
+ * must begin at 0x3FFFFFFF each time the bit goes up, and that is what
+ * latching the timestamp there gives.
  */
 static uint32_t
 pdc_counter(const pdc_t *dev)
@@ -637,7 +631,10 @@ pdc_mem_writel(uint32_t addr, uint32_t val, void *priv)
 static void
 pdc_mem_handler(pdc_t *dev)
 {
-    if (dev->card == PDC_FASTTRAK)
+    /* The Ultra66 (PDC20262) has no memory window: every register is in
+       I/O space, which is also why its option ROM enables only the I/O
+       bit of the command register. Nothing was ever mapped for it. */
+    if (dev->card == PDC_ULTRA66)
         return;
 
     mem_mapping_disable(&dev->mem_mapping);
@@ -693,12 +690,12 @@ pdc_rom_handler(pdc_t *dev)
     dev->rom_enabled = 0;
     dev->rom_addr    = ((dev->pci_regs[0x33] << 24) | (dev->pci_regs[0x32] << 16) |
                         (dev->pci_regs[0x31] << 8));
-    dev->rom_addr &= (dev->card == PDC_FASTTRAK) ? 0xffff0000 : 0xffffc000;
+    dev->rom_addr &= 0xffffc000;
 
     if ((dev->pci_regs[0x30] & 0x01) && (dev->pci_regs[0x04] & PCI_COMMAND_MEM) &&
         (dev->rom_addr != 0x00000000)) {
         mem_mapping_set_addr(&dev->bios_rom.mapping, dev->rom_addr,
-                             (dev->card == PDC_FASTTRAK) ? 0x10000 : 0x4000);
+                             0x4000);
         mem_mapping_enable(&dev->bios_rom.mapping);
         dev->rom_enabled = 1;
     }
@@ -774,11 +771,12 @@ pdc_pci_write(int func, int addr, UNUSED(int len), uint8_t val, void *priv)
             pdc_mem_handler(dev);
             break;
         case 0x25:
-            dev->pci_regs[0x25] = val & 0xc0;
+            /* No memory BAR on the Ultra66: the whole word reads zero. */
+            dev->pci_regs[0x25] = (dev->card == PDC_ULTRA66) ? 0x00 : (val & 0xc0);
             pdc_mem_handler(dev);
             break;
         case 0x26: case 0x27:
-            dev->pci_regs[addr] = val;
+            dev->pci_regs[addr] = (dev->card == PDC_ULTRA66) ? 0x00 : val;
             pdc_mem_handler(dev);
             break;
 
@@ -789,15 +787,14 @@ pdc_pci_write(int func, int addr, UNUSED(int len), uint8_t val, void *priv)
            the window's size must be unwritable here, or firmware reads its
            own ones back, concludes the card wants four gigabytes of the
            address space, and declines to place the ROM at all -- which
-           looks exactly like a card with no ROM on it.
-
-           Sixteen kilobytes on the Ultra, sixty-four on the FastTrak. */
+           looks exactly like a card with no ROM on it. Sixteen kilobytes
+           here. */
         case 0x30:
             dev->pci_regs[0x30] = val & 0x01;
             pdc_rom_handler(dev);
             break;
         case 0x31:
-            dev->pci_regs[0x31] = (dev->card == PDC_FASTTRAK) ? 0x00 : (val & 0xc0);
+            dev->pci_regs[0x31] = val & 0xc0;
             pdc_rom_handler(dev);
             break;
         case 0x32: case 0x33:
@@ -840,7 +837,7 @@ static void
 pdc_reset(void *priv)
 {
     pdc_t   *dev = (pdc_t *) priv;
-    uint16_t id  = (dev->card == PDC_FASTTRAK) ? 0x6269 : 0x4d69;
+    uint16_t id  = (dev->card == PDC_ULTRA66) ? 0x4d38 : 0x4d69;
     uint8_t  pll_f;
     uint8_t  pll_r;
 
@@ -869,11 +866,10 @@ pdc_reset(void *priv)
        "please use compatible mode". */
     dev->pci_regs[0x09] = 0x8f;
 
-    /* WHAT THE CARD SAYS IT IS, and the only thing that distinguishes the
-       two. Promise's driver tests the class against the device identifier
-       and refuses a part that answers with the other one's, so this is not
-       cosmetic. */
-    dev->pci_regs[0x0a] = (dev->card == PDC_FASTTRAK) ? 0x04 : 0x80;
+    /* WHAT THE CARD SAYS IT IS. Promise's driver tests the class against
+       the device identifier and refuses a part whose pair does not match,
+       so this is not cosmetic. */
+    dev->pci_regs[0x0a] = 0x80;
     dev->pci_regs[0x0b] = 0x01;
 
     dev->pci_regs[0x10] = 0x01;
@@ -886,11 +882,13 @@ pdc_reset(void *priv)
        device ID, and BIOS 2.20.0.12 and the Maxtor 2.20.0050.10 build
        require it: they read config word 2Eh, pass over any PDC20269 that
        says otherwise, then report that they cannot find the card. The
-       FastTrak answers with its own ID there. */
+       Ultra66 is the same story one generation earlier: both its BIOSes
+       (1.14 and 2.00 build 18) demand subsystem 105A:4D33 at 2Eh and
+       pass over the card otherwise. */
     dev->pci_regs[0x2c] = 0x5a;
     dev->pci_regs[0x2d] = 0x10;
-    dev->pci_regs[0x2e] = (dev->card == PDC_ULTRA133) ? 0x68 : (id & 0xff);
-    dev->pci_regs[0x2f] = id >> 8;
+    dev->pci_regs[0x2e] = (dev->card == PDC_ULTRA66) ? 0x33 : 0x68;
+    dev->pci_regs[0x2f] = 0x4d;
 
     dev->pci_regs[0x3d] = PCI_INTA;
     dev->pci_regs[0x3e] = 0x04;
@@ -973,10 +971,11 @@ pdc_init(const device_t *info)
     dev->card    = info->local & 0xff;
     dev->cable80 = !!device_get_config_int("cable80");
 
-    rom_size = (dev->card == PDC_FASTTRAK) ? 0x10000 : 0x4000;
+    rom_size = 0x4000;
     rom_file = device_get_bios_file(info, device_get_config_bios("bios_rev"), 0);
     if ((rom_file == NULL) || (rom_file[0] == '\0'))
-        rom_file = (dev->card == PDC_FASTTRAK) ? PDC20271_B33_ROM : PDC20269_B15_ROM;
+        rom_file = (dev->card == PDC_ULTRA66) ? PDC20262_B200B18_ROM
+                                              : PDC20269_B15_ROM;
 
     rom_init(&dev->bios_rom, (char *) rom_file, 0x000c8000, rom_size,
              rom_size - 1, 0, MEM_MAPPING_EXTERNAL);
@@ -987,6 +986,10 @@ pdc_init(const device_t *info)
     other_ide_present++;
     if (dev->ch[0] != 0)
         ide_pci_boards_init((1 << dev->ch[0]) | (1 << dev->ch[1]));
+    if (dev->card == PDC_ULTRA66) {
+        ide_board_set_pdc20262_quirk(dev->ch[0], 1);
+        ide_board_set_pdc20262_quirk(dev->ch[1], 1);
+    }
     dev->bm[0] = device_add_inst(&sff8038i_device, dev->ch[0] + 1);
     dev->bm[1] = device_add_inst(&sff8038i_device, dev->ch[1] + 1);
     /* A PRD ADDRESS IS TAKEN TO THE BYTE. The Ultra133 TX2 ROM builds its
@@ -1006,14 +1009,9 @@ pdc_init(const device_t *info)
     ide_set_bus_master(dev->ch[0], pdc_bm_dma_0, pdc_set_irq_0, dev);
     ide_set_bus_master(dev->ch[1], pdc_bm_dma_1, pdc_set_irq_1, dev);
 
-    /* THE MEMORY WINDOW IS THE ULTRA'S AND NOT THE FASTTRAK'S. Promise's
-       plain driver maps it on this generation and does its register work
-       through it; their RAID driver for the same silicon never touches it,
-       and says so plainly -- it imports no memory accessor at all, never
-       reads the sixth base address register, declares five ranges rather
-       than six, and asks for sixteen bytes of the fifth. So the window is
-       offered where a driver looks for it and withheld where none does. */
-    if (dev->card != PDC_FASTTRAK) {
+    /* The sixteen kilobyte memory window, through which Promise's driver
+       does its register work on this generation. The Ultra66 has none. */
+    if (dev->card != PDC_ULTRA66) {
         mem_mapping_add(&dev->mem_mapping, 0, 0,
                         pdc_mem_readb, pdc_mem_readw, pdc_mem_readl,
                         pdc_mem_writeb, pdc_mem_writew, pdc_mem_writel,
@@ -1036,12 +1034,6 @@ static int
 pdc20269_available(void)
 {
     return rom_present(PDC20269_B15_ROM);
-}
-
-static int
-pdc20271_available(void)
-{
-    return rom_present(PDC20271_B33_ROM);
 }
 
 /* EIGHTY CONDUCTORS OR FORTY, which the chip senses on a pin and which
@@ -1118,34 +1110,6 @@ static const device_config_t pdc20269_config[] = {
     // clang-format on
 };
 
-static const device_config_t pdc20271_config[] = {
-    // clang-format off
-    PDC_CABLE_OPTION,
-    {
-        .name           = "bios_rev",
-        .description    = "BIOS Revision",
-        .type           = CONFIG_BIOS,
-        .default_string = "b33",
-        .default_int    = 0,
-        .file_filter    = NULL,
-        .spinner        = { 0 },
-        .bios           = {
-            {
-                .name          = "Version 2.00.33",
-                .internal_name = "b33",
-                .bios_type     = BIOS_NORMAL,
-                .files_no      = 1,
-                .local         = 0,
-                .size          = 65536,
-                .files         = { PDC20271_B33_ROM, "" }
-            },
-            { .files_no = 0 }
-        },
-    },
-    { .name = "", .description = "", .type = CONFIG_END }
-    // clang-format on
-};
-
 const device_t pdc20269_device = {
     .name          = "Promise Ultra133 TX2 (PDC20269)",
     .internal_name = "pdc20269",
@@ -1162,18 +1126,71 @@ const device_t pdc20269_device = {
     .ide_boards    = ide_boards_pci_card
 };
 
-const device_t pdc20271_device = {
-    .name          = "Promise FastTrak TX2000 (PDC20271)",
-    .internal_name = "pdc20271",
+static int
+pdc20262_available(void)
+{
+    return rom_present(PDC20262_B200B18_ROM);
+}
+
+static const device_config_t pdc20262_config[] = {
+    // clang-format off
+    PDC_CABLE_OPTION,
+    {
+        .name           = "bios_rev",
+        .description    = "BIOS Revision",
+        .type           = CONFIG_BIOS,
+        .default_string = "b200b18",
+        .default_int    = 0,
+        .file_filter    = NULL,
+        .spinner        = { 0 },
+        .bios           = {
+            {
+                .name          = "Version 2.00 (Build 18)",
+                .internal_name = "b200b18",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = 0,
+                .size          = 16384,
+                .files         = { PDC20262_B200B18_ROM, "" }
+            },
+            {
+                .name          = "Version 1.14 (Build 0728)",
+                .internal_name = "b114",
+                .bios_type     = BIOS_NORMAL,
+                .files_no      = 1,
+                .local         = 0,
+                .size          = 16384,
+                .files         = { PDC20262_B114_ROM, "" }
+            },
+            { .files_no = 0 }
+        },
+    },
+    { .name = "", .description = "", .type = CONFIG_END }
+    // clang-format on
+};
+
+/* The Ultra66 differs from the TX2 in identity and in what it does not
+   have, which is the memory window: device 4D38 instead of 4D69,
+   subsystem 105A:4D33 that both of its BIOSes demand at config 2Eh, and
+   no memory BAR. Its option ROM installs no INT 19h and its PnP BEV
+   only installs the INT 13h/15h vectors, so on a board whose BIOS never
+   calls a BEV it boots only by being the first hard disk (80h). The
+   bus-master core, the indexed-register readback for offsets above
+   0x10 (its ROM writes BM+1Fh and polls BM+1Dh for completion) and the
+   configuration-space timing block at 60h all carry over unchanged. */
+const device_t pdc20262_device = {
+    .name          = "Promise Ultra66 (PDC20262)",
+    .internal_name = "pdc20262",
     .flags         = DEVICE_PCI,
-    .local         = PDC_FASTTRAK,
+    .local         = PDC_ULTRA66,
     .init          = pdc_init,
     .close         = pdc_close,
     .reset         = pdc_reset,
-    .available     = pdc20271_available,
+    .available     = pdc20262_available,
     .speed_changed = NULL,
     .force_redraw  = NULL,
-    .config        = pdc20271_config,
-    .short_name    = "Promise FastTrak",
+    .config        = pdc20262_config,
+    .short_name    = "Promise Ultra66",
     .ide_boards    = ide_boards_pci_card
 };
+

@@ -87,8 +87,6 @@ static const chip_t chips[] = {
 #define MAX_TESTS 64
 
 double    cpuclock = 50000000.0;
-monitor_t monitors[MONITORS_NUM];
-int       monitor_index_global;
 uint32_t *video_15to32, *video_16to32;
 int       xga_active;
 
@@ -141,12 +139,12 @@ void i2c_gpio_set(void *dev_handle, uint8_t scl, uint8_t sda) { abort(); }
 uint8_t i2c_gpio_get_sda(void *dev_handle) { abort(); }
 uint8_t i2c_gpio_get_scl(void *dev_handle) { abort(); }
 uint8_t svga_in(uint16_t addr, void *priv) { abort(); }
-uint8_t svga_read_linear(uint32_t addr, void *priv) { abort(); }
-uint16_t svga_readw_linear(uint32_t addr, void *priv) { abort(); }
-uint32_t svga_readl_linear(uint32_t addr, void *priv) { abort(); }
-void svga_write_linear(uint32_t addr, uint8_t val, void *priv) { abort(); }
-void svga_writew_linear(uint32_t addr, uint16_t val, void *priv) { abort(); }
-void svga_writel_linear(uint32_t addr, uint32_t val, void *priv) { abort(); }
+uint8_t svga_read_linear(uint32_t addr, void *priv) { const svga_t *svga = priv; return svga->vram[addr & svga->vram_mask]; }
+uint16_t svga_readw_linear(uint32_t addr, void *priv) { return svga_read_linear(addr, priv) | (svga_read_linear(addr + 1, priv) << 8); }
+uint32_t svga_readl_linear(uint32_t addr, void *priv) { return svga_readw_linear(addr, priv) | ((uint32_t) svga_readw_linear(addr + 2, priv) << 16); }
+void svga_write_linear(uint32_t addr, uint8_t val, void *priv) { svga_t *svga = priv; svga->vram[addr & svga->vram_mask] = val; }
+void svga_writew_linear(uint32_t addr, uint16_t val, void *priv) { svga_write_linear(addr, val & 0xff, priv); svga_write_linear(addr + 1, val >> 8, priv); }
+void svga_writel_linear(uint32_t addr, uint32_t val, void *priv) { svga_writew_linear(addr, val & 0xffff, priv); svga_writew_linear(addr + 2, val >> 16, priv); }
 uint8_t xga_read_test(uint32_t addr, void *priv) { abort(); }
 void xga_write_test(uint32_t addr, uint8_t val, void *priv) { abort(); }
 
@@ -510,19 +508,45 @@ test_pc98_linear_window(void)
     s3.card_type = S3_PC9821AP2;
     mem_mapping_disable(&s3.mmio_mapping); /* The onboard card initializes with this off. */
 
+    /* NT 3.5 selects bank 15 to upload the cursor at VRAM offset FFC00h. */
+    pc98_s3_writew(0xf801d4, 0xf05a, &s3);
+    pc98_s3_writew(0xf801d4, 0x1058, &s3);
+    check(!s3.svga.mapping.enable, "unselected 64 KiB aperture stays disabled");
+    s3_pc98_set_window(&s3, true, 0);
+    check(s3.svga.mapping.enable && s3.svga.mapping.base == 0xf00000 && s3.svga.mapping.size == 0x10000 &&
+          !s3.linear_mapping.enable && s3.svga.fb_only, "Ap2 banked window at F00000h");
+    s3.svga.chain4 = 8;
+    pc98_s3_writew(0xf801d4, 0x0f35, &s3);
+    check(s3_decode_addr(&s3.svga, 0xf0fc00, 1) == 0xffc00, "bank 15 cursor upload");
+    pc98_s3_writew(0xf801d4, 0x0058, &s3);
+    check(!s3.svga.mapping.enable && !s3.svga.fb_only, "CR58 closes the banked window");
+    pc98_s3_writew(0xf801d4, 0x1058, &s3);
+    s3_pc98_set_window(&s3, false, 0);
+    check(!s3.svga.mapping.enable && !s3.svga.fb_only, "controller closes the banked window");
+
+    /* Windows 3.1 ACCH8J uses the same bank through the local-bus window. */
+    s3_pc98_set_window(&s3, true, 0xf0000000);
+    pc98_s3_writew(0xf0f801d4, 0x405a, &s3);
+    check(s3.svga.mapping.enable && s3.svga.mapping.base == 0xf0400000 &&
+          s3.svga.mapping.size == 0x10000 && !s3.linear_mapping.enable, "Ap2 high banked window");
+    check(s3_decode_addr(&s3.svga, 0xf040fc00, 1) == 0xffc00, "local-bus cursor upload");
+    pc98_s3_writew(0xf0f801d4, 0x1258, &s3);
+    check(!s3.svga.mapping.enable && s3.linear_mapping.enable, "wide window replaces banked aperture");
+    s3_pc98_set_window(&s3, false, 0);
+
     /* Program the 86C928 through the NEC register window, as ACCMXX does. */
     pc98_s3_writew(0xf0f801d4, 0x1258, &s3);
     pc98_s3_writew(0xf0f801d4, 0x405a, &s3);
     pc98_s3_writew(0xf0f801d4, 0x0059, &s3);
     check(!s3.linear_mapping.enable && !s3.svga.fb_only, "unselected PC-98 framebuffer is disabled");
 
-    s3_pc98_set_window_prefix(&s3, 0xf0000000);
+    s3_pc98_set_window(&s3, true, 0xf0000000);
     check(s3.linear_mapping.enable && s3.svga.fb_only, "PC-98 framebuffer is enabled");
     check(s3.linear_mapping.base == 0xf0400000 && s3.linear_mapping.size == 0x200000,
           "PC-98 framebuffer uses F0400000h and a two-megabyte aperture");
     check(!s3.svga.mapping.enable && !s3.mmio_mapping.enable, "PC-98 avoids the generic low VGA windows");
 
-    s3_pc98_set_window_prefix(&s3, 0xfc000000);
+    s3_pc98_set_window(&s3, true, 0xfc000000);
     check(s3.linear_mapping.enable && s3.linear_mapping.base == 0xfc400000,
           "PC-98 framebuffer follows the controller's high byte");
     pc98_s3_writew(0xfcf801d4, 0x0258, &s3);
@@ -531,7 +555,7 @@ test_pc98_linear_window(void)
     pc98_s3_writew(0xfcf801d4, 0x1158, &s3);
     check(s3.linear_mapping.enable && s3.linear_mapping.size == 0x100000,
           "CR58 sets the PC-98 framebuffer aperture size");
-    s3_pc98_set_window_prefix(&s3, 0);
+    s3_pc98_set_window(&s3, false, 0);
     check(!s3.linear_mapping.enable && !s3.svga.fb_only, "controller reset disables the PC-98 framebuffer");
 }
 
@@ -645,6 +669,53 @@ test_packed_mmio(void)
     port_w(0x9ae8, 0x40b1);
     check((pix(12, 22) == color()) && (pix(17, 27) == color()), "rectangle not drawn");
     check((pix(11, 22) == 0) && (pix(12, 21) == 0), "scissors not applied");
+}
+
+/* SUBSYS_CNTL (42E8h) bits 15-14 = 10b resets the graphics engine, 01b enables it again
+   (Vision864 p. 18-3, Vision964 p. 18-3, Trio32/64 p. 18-3, Trio64V+ p. 20-3). A rectangle
+   still in the command FIFO at the reset is dropped; one started after it is drawn. Only the
+   chips whose FIFO is always on are asserted: the others draw at the command write. */
+static void
+test_ge_reset_port(void)
+{
+    rect_start(10, 20, 8);
+    port_w(0xbee8, 0x0000 | 7);
+    port_w(0x9ae8, 0x40b1);
+    port_w(0x42e8, 0x8000); /* GE-RST = 10b: reset */
+    check(pix(10, 20) == 0, "the queued rectangle was drawn after the reset");
+
+    port_w(0x42e8, 0x4000); /* GE-RST = 01b: enable */
+    rect_start(10, 20, 8);
+    port_w(0xbee8, 0x0000 | 7);
+    port_w(0x9ae8, 0x40b1);
+    check_rows(8);
+}
+
+/* The same reset through the new MMIO, where SUBSYS_CNTL is at 8504h (Vision868 and Vision968
+   table 5-2; Trio64V+ table 15-2), by word and by doubleword store. */
+static void
+test_ge_reset_mmio(void)
+{
+    static const int sizes[] = { 2, 4 };
+
+    crtc_w(0x53, 0x18); /* New and standard MMIO */
+    for (int i = 0; i < 2; i++) {
+        memset(vram, 0, sizeof(vram));
+        rect_start(10, 20, 8);
+        port_w(0xbee8, 0x0000 | 7);
+        port_w(0x9ae8, 0x40b1);
+        if (sizes[i] == 2)
+            s3_accel_write_w(0x1008504, 0x8000, &s3);
+        else
+            s3_accel_write_l(0x1008504, 0x8000, &s3);
+        check(pix(10, 20) == 0, "the queued rectangle was drawn after a %d-byte reset", sizes[i]);
+
+        port_w(0x42e8, 0x4000);
+        rect_start(10, 20, 8);
+        port_w(0xbee8, 0x0000 | 7);
+        port_w(0x9ae8, 0x40b1);
+        check_rows(8);
+    }
 }
 
 /* The pixels from (x0, y0) to (x1, y1) have the colour and the ring around them is untouched. */
@@ -1003,6 +1074,112 @@ test_pc98_host_data(void)
     for (int unit = 1; unit <= 4; unit *= 2) {
         xfer_through(unit, PIX_TRANS_PC98_MMIO);
         xfer_across(unit, PIX_TRANS_PC98_MMIO, unit / 2);
+    }
+}
+
+static void
+test_pc98_melco_wsn_v(void)
+{
+    asserted = 1;
+
+    /* Test WSN-V2 (2 MB) and WSN-V4 (4 MB) board ID, PCI enable, CRTC IDs,
+       F00000h 64 KB VRAM banking, Old MMIO Streams read/write, and E-Bank. */
+    for (int is_v4 = 0; is_v4 <= 1; is_v4++) {
+        card_setup(&chips[13], 8); /* Trio64V+ */
+        s3.card_type                  = is_v4 ? S3_MELCO_WSN_V4 : S3_MELCO_WSN_V2;
+        s3.id                         = 0xe1;
+        s3.id_ext                     = 0x11;
+        s3.id_ext_pci                 = 0x11;
+        s3.vram                       = is_v4 ? 4 : 2;
+        s3.svga.vram_mask             = VRAM_SIZE - 1;
+        s3.svga.crtc[0x36]            = (uint8_t) (2 | (3 << 2) | (1 << 4) | (vram_sizes[s3.vram] << 5));
+        s3.svga.crtc[0x53]            = 0x00;
+        s3.pci_regs[PCI_REG_COMMAND]  = 0x00;
+        memset(&s3.pc98_wsn, 0, sizeof(s3.pc98_wsn));
+        s3.pc98_wsn.maps_added        = 1;
+        s3.pc98_wsn.pcm_ctrl          = 0xf7;
+
+        /* Board identification at offset +2. */
+        check(pc98_wsn_v_port_in(0x51e1, &s3) == 0xff, "WSN-V: 51E1h should float");
+        check(pc98_wsn_v_port_in(0x51e3, &s3) == 0xc3, "WSN-V: 51E3h ID should be C3h");
+        check(pc98_wsn_v_port_in(0x59e3, &s3) == 0x04, "WSN-V: 59E3h ID should be 04h");
+
+        /* Bit write-enable mask on 54E3h/54E2h. */
+        pc98_wsn_v_port_out(0x54e3, 0x0e, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0xff, &s3);
+        check(pc98_wsn_v_port_in(0x54e2, &s3) == 0x0e, "WSN-V: 54E2h mask 0Eh failed");
+
+        /* Before PCI Command enable, F103D4 reads FFh. */
+        check(pc98_wsn_v_f1_readb(0xf103d4, &s3) == 0xff, "WSN-V: F103D4 should float before PCI IO enable");
+
+        /* Enable PCI IO+MEM via 54E2h bit 6 (PCI config space) -> [F10004] = 0x03. */
+        pc98_wsn_v_port_out(0x54e3, 0xff, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0x4e, &s3);
+        check(pc98_wsn_v_f1_readb(0xf10000, &s3) == 0x33 && pc98_wsn_v_f1_readb(0xf10001, &s3) == 0x53,
+              "WSN-V: PCI vendor ID should be 5333h");
+        pc98_wsn_v_f1_writeb(0xf10004, 0x03, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0x0e, &s3);
+
+        /* Unlock CR38/CR39 via word writes to F103D4, verify CR2D/2E/2F/36. */
+        pc98_wsn_v_f1_writeb(0xf103c2, 0x23, &s3);
+        pc98_wsn_v_f1_writew(0xf103d4, 0x4838, &s3);
+        pc98_wsn_v_f1_writew(0xf103d4, 0xa539, &s3);
+        pc98_wsn_v_f1_writeb(0xf103d4, 0x2d, &s3);
+        uint8_t cr2d = pc98_wsn_v_f1_readb(0xf103d5, &s3);
+        pc98_wsn_v_f1_writeb(0xf103d4, 0x2e, &s3);
+        uint8_t cr2e = pc98_wsn_v_f1_readb(0xf103d5, &s3);
+        pc98_wsn_v_f1_writeb(0xf103d4, 0x2f, &s3);
+        uint8_t cr2f = pc98_wsn_v_f1_readb(0xf103d5, &s3);
+        pc98_wsn_v_f1_writeb(0xf103d4, 0x36, &s3);
+        uint8_t cr36 = pc98_wsn_v_f1_readb(0xf103d5, &s3);
+        check((cr2d == 0x88) && (cr2e == 0x11), "WSN-V: CR2D/CR2E should be 88h/11h");
+        check((cr2f & 0x40) == 0x40, "WSN-V: CR2F should have bit 6 set");
+        check((cr36 & 0xe0) == (is_v4 ? 0x00 : 0x80), "WSN-V: CR36 VRAM size mismatch");
+
+        /* Configure 4 MB LFB at 0x00400000 and Old MMIO (CR53 = 0x10). */
+        pc98_wsn_v_f1_writew(0xf103d4, 0x0140, &s3); /* enable 8514 */
+        pc98_wsn_v_f1_writew(0xf103d4, 0x1053, &s3); /* Old MMIO */
+        pc98_wsn_v_f1_writew(0xf103d4, 0x1358, &s3); /* 4 MB LFB */
+        pc98_wsn_v_f1_writew(0xf103d4, 0x0059, &s3);
+        pc98_wsn_v_f1_writew(0xf103d4, 0x405a, &s3);
+
+        /* Program 53E2h VRAM bank = 0x80 (bank 0) and MMIO bank = 0x15 (0xA8000). */
+        pc98_wsn_v_port_out(0x53e3, 0xff, &s3);
+        pc98_wsn_v_port_out(0x53e2, 0x80, &s3);
+        pc98_wsn_v_port_out(0x54e3, 0x80, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0x80, &s3);
+        pc98_wsn_v_port_out(0x53e3, 0x15, &s3);
+        pc98_wsn_v_port_out(0x53e2, 0x15, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0x00, &s3);
+        check(pc98_wsn_v_port_in(0x53e2, &s3) == 0x80, "WSN-V: bank_vram should remain 80h");
+
+        /* F00000h 64 KB VRAM banking across bank 0 and bank 1 (64 KB offset). */
+        pc98_wsn_v_f0_writeb(0xf00010, 0x5a, &s3);
+        pc98_wsn_v_port_out(0x53e3, 0x7e, &s3);
+        pc98_wsn_v_port_out(0x53e2, 0x02, &s3); /* 64 KB bank 1 -> 0x82 */
+        pc98_wsn_v_f0_writeb(0xf00010, 0xa5, &s3);
+        check(vram[0x00010] == 0x5a && vram[0x10010] == 0xa5, "WSN-V: F00000h 64 KB banking failed");
+
+        /* Streams Processor 32-bit write & read via Old MMIO (54E2h |= 0xA0). */
+        pc98_wsn_v_port_out(0x54e3, 0xa0, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0xa0, &s3);
+        pc98_wsn_v_f0_writel(0xf08180, 0x05000000u, &s3);
+        check(pc98_wsn_v_f0_readl(0xf08180, &s3) == 0x05000000u, "WSN-V: Streams 8180h R/W failed");
+        pc98_wsn_v_port_out(0x54e2, 0x00, &s3);
+
+        /* E-Bank mode: I/O low (00b), 32 KB VRAM (10b), and MMIO (10b + A0h). */
+        pc98_wsn_v_port_out(0x54e3, 0x0c, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0x00, &s3);
+        pc98_wsn_v_ebank_writeb(0xe03d4, 0x2d, &s3);
+        check(pc98_wsn_v_ebank_readb(0xe03d5, &s3) == 0x88, "WSN-V: E-Bank I/O low failed");
+        pc98_wsn_v_port_out(0x54e2, 0x08, &s3);
+        pc98_wsn_v_port_out(0x53e3, 0x7f, &s3);
+        pc98_wsn_v_port_out(0x53e2, 0x03, &s3); /* 32 KB bank 3 -> offset 0x18000 */
+        pc98_wsn_v_ebank_writeb(0xe0020, 0x3c, &s3);
+        check(vram[0x18020] == 0x3c, "WSN-V: E-Bank 32 KB VRAM banking failed");
+        pc98_wsn_v_port_out(0x54e3, 0xa0, &s3);
+        pc98_wsn_v_port_out(0x54e2, 0xa0, &s3);
+        check(pc98_wsn_v_ebank_readl(0xe0180, &s3) == 0x05000000u, "WSN-V: E-Bank Streams read failed");
     }
 }
 
@@ -2150,6 +2327,687 @@ test_line_end(void)
     }
 }
 
+/* ERR_TERM (92E8h) and, from the 928 on, DESTY_AXSTP (8AE8h) and DESTX_DIASTP (8EE8h) read back as 14-bit
+   values: bits 15-14 are reserved (Vision864 p. 18-6, Trio64V+ p. 20-5/20-6) and read 0 on a real Trio64V+
+   and Vision968, also when the value is negative, like after a line. */
+static void
+test_bres_readback(void)
+{
+    static const uint16_t vals[] = { 0x3ffa, 0x2000, 0x1fff, 0x0005 };
+    static const uint16_t regs[] = { 0x92e8, 0x8ae8, 0x8ee8 };
+
+    for (size_t r = 0; r < sizeof(regs) / sizeof(regs[0]); r++) {
+        if ((regs[r] != 0x92e8) && (s3.chip < S3_86C928))
+            continue;
+        for (size_t i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) {
+            port_w(regs[r], vals[i]);
+            check(port_r(regs[r]) == vals[i], "%04X: wrote %04X, read %04X", regs[r], vals[i], port_r(regs[r]));
+        }
+    }
+    line_setup();
+    line(17, 6, 0x2011); /* ends with the error term at -5 */
+    check(port_r(0x92e8) == 0x3ffb, "ERR_TERM after a line: %04X, not 3FFB", port_r(0x92e8));
+}
+
+/* ROPBLT (CMD type 14, Vision868 and Vision968 5.4.3.18) as a real Vision968 draws it: each pixel is the
+   ROP3 code in ROPMIX (D2E8h bits 7-0) applied to the source, the pattern and the destination. The pattern
+   is the 8x8 block at PAT_X/PAT_Y, aligned to the screen (column x & 7, line y & 7), whatever the source;
+   with a mono pattern (ROPMIX bit 8) a pattern pixel that has all the RD_MASK bits gives PAT_FG_COLOR
+   (EEE8h), any other PAT_BG_COLOR (E6E8h). After a CPU source DESTY_AXSTP ends one line below the
+   rectangle, as after a screen source. */
+#define ROP_PAT_X 128
+#define ROP_PAT_Y 8
+
+static uint32_t
+rop3(uint8_t rop, uint32_t p, uint32_t s, uint32_t d)
+{
+    uint32_t r = 0;
+
+    for (int i = 0; i < 8; i++)
+        if (rop & (1 << i))
+            r |= ((i & 4) ? p : ~p) & ((i & 2) ? s : ~s) & ((i & 1) ? d : ~d);
+    return r & depth_mask();
+}
+
+static void
+test_ropblt(void)
+{
+    static const uint8_t rops[]  = { 0x96, 0xb8, 0xf0, 0x5a, 0xca, 0x6c };
+    static const uint8_t mono[8] = { 0xf0, 0x88, 0x84, 0x82, 0x81, 0x41, 0x21, 0x1f };
+    const int            sx = 8, sy = 12, dx = 45, dy = 30, w = 22, h = 13;
+    uint32_t             fg = color();
+    uint32_t             bg = 0x00123456 & depth_mask();
+    uint32_t             want[16][25];
+
+    /* Cases 0-5: screen source, colour pattern; 6-7: screen source, mono pattern; 8: CPU mono source with a
+       mono pattern and ROP B8h, as ELSA's Windows 95 driver draws text (CMD DBB3h). */
+    for (int c = 0; c < 9; c++) {
+        int     monop = c >= 6;
+        int     cpu   = c == 8;
+        uint8_t rop   = (c < 6) ? rops[c] : ((c == 6) ? 0xf0 : 0xb8);
+        char    what[48];
+        int     bad = 0;
+
+        blt_source(0, 0, ROP_PAT_X + 8, 60);
+        if (monop)
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                    pix_w(ROP_PAT_X + x, ROP_PAT_Y + y, ((mono[y] << x) & 0x80) ? depth_mask() : 0);
+        for (int y = dy - 1; y <= dy + h; y++)
+            for (int x = dx - 1; x <= dx + w; x++) {
+                uint32_t d = pix(x, y);
+                uint32_t p = pix(ROP_PAT_X + (x & 7), ROP_PAT_Y + (y & 7));
+                uint32_t s = cpu ? (((y - dy) & 1) ? bg : fg) : pix(sx + x - dx, sy + y - dy);
+
+                if (monop)
+                    p = ((mono[y & 7] << (x & 7)) & 0x80) ? fg : bg;
+                want[y - dy + 1][x - dx + 1] = ((x < dx) || (x >= dx + w) || (y < dy) || (y >= dy + h)) ? d : rop3(rop, p, s, d);
+            }
+
+        color_w(0xaee8, 0xffffffff); /* RD_MASK */
+        port_w(0xeaea, ROP_PAT_X);
+        port_w(0xeae8, ROP_PAT_Y);
+        color_w(0xeee8, fg); /* PAT_FG_COLOR */
+        color_w(0xe6e8, bg); /* PAT_BG_COLOR */
+        port_w(0xd2e8, (monop ? 0x100 : 0) | rop);
+        port_w(0x8ee8, dx);
+        port_w(0x8ae8, dy);
+        port_w(0x96e8, w - 1);
+        port_w(0xbee8, h - 1);
+        if (cpu) {
+            port_w(0xbee8, 0xa080); /* the CPU data selects FRGD_MIX or BKGD_MIX */
+            port_w(0xbae8, 0x0020);
+            port_w(0xb6e8, 0x0000);
+            color_w(0xa6e8, fg);
+            color_w(0xa2e8, bg);
+            port_w(0x9ae8, 0xdbb3);
+            for (int y = 0; y < h; y++)
+                for (int i = 0; i < (w + 15) / 16; i++)
+                    port_w(0xe2e8, (y & 1) ? 0x0000 : 0xffff);
+        } else {
+            port_w(0xbee8, 0xa000);
+            port_w(0xbae8, 0x0067); /* source: display memory */
+            port_w(0x86e8, sx);
+            port_w(0x82e8, sy);
+            port_w(0x9ae8, 0xc8f1);
+        }
+        snprintf(what, sizeof(what), "%s source, %s pattern, ROP %02X", cpu ? "CPU mono" : "screen",
+                 monop ? "mono" : "colour", rop);
+        for (int y = dy - 1; y <= dy + h; y++)
+            for (int x = dx - 1; x <= dx + w; x++)
+                if ((pix(x, y) != want[y - dy + 1][x - dx + 1]) && !bad++)
+                    check(0, "%s: pixel (%d, %d) is %X, not %X", what, x, y, pix(x, y), want[y - dy + 1][x - dx + 1]);
+        check(port_r(0x8ae8) == dy + h, "%s: DESTY_AXSTP %X, not %X", what, port_r(0x8ae8), dy + h);
+    }
+}
+
+/* Polyline/2-point line (CMD type 9: Vision868 and Vision968 5.4.3.11, Trio32/64 13.3.3.11): a line from
+   CUR_X/CUR_Y to DESTX/DESTY. Measured on a real Vision968: the chip computes the parameters the books
+   give software for a line (MAJ_AXIS_PCNT = MAX, DESTY_AXSTP = 2 * MIN, DESTX_DIASTP = 2 * (MIN - MAX),
+   the error term 1 lower if X goes right: Vision968 ERR_TERM2, p. 2-9), leaves them in those registers,
+   and draws MAX + 1 pixels from start to end, the last one unless CMD bit 2 is set. CUR_X/CUR_Y end on
+   the end point, so a chain draws each joint twice. */
+static void
+polyline_model(int x1, int y1, int x2, int y2, int last_off, int hits[80][120], int16_t *err)
+{
+    int dx  = x2 - x1;
+    int dy  = y2 - y1;
+    int max = MAX(abs(dx), abs(dy));
+    int min = MIN(abs(dx), abs(dy));
+    int e   = 2 * min - max - (dx > 0);
+
+    for (int k = 0; k <= max; k++) {
+        if ((k < max) || !last_off)
+            hits[y1][x1]++;
+        if (k == max)
+            break;
+        if (abs(dy) > abs(dx)) {
+            y1 += (dy < 0) ? -1 : 1;
+            if (e >= 0)
+                x1 += (dx < 0) ? -1 : 1;
+        } else {
+            x1 += (dx < 0) ? -1 : 1;
+            if (e >= 0)
+                y1 += (dy < 0) ? -1 : 1;
+        }
+        e += (e >= 0) ? 2 * (min - max) : 2 * min;
+    }
+    *err = (int16_t) e;
+}
+
+static void
+polyline_check(const char *what, int hits[80][120], uint32_t old)
+{
+    int bad = 0;
+
+    for (int y = 0; y < 80; y++)
+        for (int x = 0; x < 120; x++) {
+            uint32_t want = (hits[y][x] & 1) ? old ^ color() : old;
+
+            if ((pix(x, y) != want) && !bad++)
+                check(0, "%s: pixel (%d, %d) is %X, not %X", what, x, y, pix(x, y), want);
+        }
+}
+
+static void
+test_polyline(void)
+{
+    static const int ends[][2] = {
+        { 17,  0   },
+        { 17,  6   },
+        { 17,  17  },
+        { 6,   17  },
+        { 0,   17  },
+        { -6,  17  },
+        { -17, 17  },
+        { -17, 6   },
+        { -17, 0   },
+        { -17, -6  },
+        { -17, -17 },
+        { -6,  -17 },
+        { 0,   -17 },
+        { 6,   -17 },
+        { 17,  -17 },
+        { 17,  -6  },
+        { 0,   0   },
+        { 1,   0   },
+        { -1,  0   },
+        { 0,   -1  }
+    };
+    static const int chain[][2] = {
+        { 90,  20 },
+        { 100, 60 },
+        { 60,  70 },
+        { 30,  50 },
+        { 30,  20 },
+        { 65,  45 }
+    };
+    uint32_t old = 0x5a5a5a5a & depth_mask();
+    int      hits[80][120];
+    int16_t  err = 0;
+
+    port_w(0xbee8, 0xa000);
+    port_w(0xbae8, 0x0025); /* FRGD_MIX: FRGD_COLOR, XOR */
+    color_w(0xa6e8, color());
+
+    /* Single segments from (60, 40): pixels, and what the chip leaves in the registers. */
+    for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
+        int dx  = ends[i][0];
+        int dy  = ends[i][1];
+        int max = MAX(abs(dx), abs(dy));
+        int min = MIN(abs(dx), abs(dy));
+
+        memset(hits, 0, sizeof(hits));
+        memset(vram, 0x5a, sizeof(vram));
+        polyline_model(60, 40, 60 + dx, 40 + dy, 0, hits, &err);
+        port_w(0x86e8, 60);
+        port_w(0x82e8, 40);
+        port_w(0x8ee8, 60 + dx);
+        port_w(0x8ae8, 40 + dy);
+        port_w(0x9ae8, 0x2811);
+        polyline_check("segment", hits, old);
+        check((port_r(0x86e8) == 60 + dx) && (port_r(0x82e8) == 40 + dy), "segment to %+d,%+d: CUR_X/CUR_Y %u,%u",
+              dx, dy, port_r(0x86e8), port_r(0x82e8));
+        check((port_r(0x96e8) == max) && (port_r(0x8ae8) == 2 * min) && (port_r(0x8ee8) == ((2 * (min - max)) & 0x3fff))
+                  && (port_r(0x92e8) == (err & 0x3fff)),
+              "segment to %+d,%+d: MAJ_AXIS_PCNT %04X, DESTY_AXSTP %04X, DESTX_DIASTP %04X, ERR_TERM %04X", dx, dy,
+              port_r(0x96e8), port_r(0x8ae8), port_r(0x8ee8), port_r(0x92e8));
+    }
+
+    /* A chain: only the next end point and CMD for each further segment; with CMD bit 2 the end points
+       are left out, so the joints are drawn once. */
+    for (int last_off = 0; last_off < 2; last_off++) {
+        int x = 30;
+        int y = 20;
+
+        memset(hits, 0, sizeof(hits));
+        memset(vram, 0x5a, sizeof(vram));
+        port_w(0x86e8, x);
+        port_w(0x82e8, y);
+        for (size_t i = 0; i < sizeof(chain) / sizeof(chain[0]); i++) {
+            polyline_model(x, y, chain[i][0], chain[i][1], last_off, hits, &err);
+            x = chain[i][0];
+            y = chain[i][1];
+            port_w(0x8ee8, x);
+            port_w(0x8ae8, y);
+            port_w(0x9ae8, 0x2811 | (last_off ? 0x0004 : 0));
+        }
+        polyline_check(last_off ? "chain, CMD bit 2 = 1" : "chain", hits, old);
+    }
+}
+
+/* Polygon fill solid (CMD type 3: Vision868 and Vision968 5.4.3.12, Trio32/64 13.3.3.12) as a real
+   Vision968 draws it: each edge is stepped like a polyline segment (see test_polyline), and each row is
+   filled from the last pixel the left edge draws on it to the last pixel the right edge draws on it, if
+   that is further right. The bottom row isn't filled. Commands as in the books' table: each CMD fills
+   down to the first end point an edge reaches, then that edge (or both) gets its next end point. */
+typedef struct {
+    int n;
+    int pt[5][2];
+} poly_edge_t;
+
+static void
+polygon_edge_ends(const poly_edge_t *e, int last[80])
+{
+    int16_t err;
+    int     hits[80][120];
+
+    for (int y = 0; y < 80; y++)
+        last[y] = -1;
+    for (int i = 0; i + 1 < e->n; i++) {
+        int x1 = e->pt[i][0], y1 = e->pt[i][1], x2 = e->pt[i + 1][0], y2 = e->pt[i + 1][1];
+
+        memset(hits, 0, sizeof(hits));
+        polyline_model(x1, y1, x2, y2, 0, hits, &err);
+        /* The last pixel on a row in drawing order: X steps one way along the whole segment. */
+        for (int y = 0; y < 80; y++)
+            for (int x = (x2 >= x1) ? 0 : 119; (x2 >= x1) ? (x < 120) : (x >= 0); x += (x2 >= x1) ? 1 : -1)
+                if (hits[y][x])
+                    last[y] = x;
+    }
+}
+
+static void
+polygon_draw(const poly_edge_t *l, const poly_edge_t *r, uint16_t cmd)
+{
+    int i = 1;
+    int j = 1;
+
+    port_w(0x86e8, l->pt[0][0]);
+    port_w(0x82e8, l->pt[0][1]);
+    port_w(0x8ee8, l->pt[1][0]);
+    port_w(0x8ae8, l->pt[1][1]);
+    port_w(0x86ea, r->pt[0][0]);
+    port_w(0x82ea, r->pt[0][1]);
+    port_w(0x8eea, r->pt[1][0]);
+    port_w(0x8aea, r->pt[1][1]);
+    port_w(0x9ae8, cmd);
+    while ((i < l->n - 1) || (j < r->n - 1)) {
+        int yl = l->pt[i][1];
+        int yr = r->pt[j][1];
+
+        if ((yl <= yr) && (i < l->n - 1)) {
+            i++;
+            port_w(0x8ee8, l->pt[i][0]);
+            port_w(0x8ae8, l->pt[i][1]);
+        }
+        if ((yr <= yl) && (j < r->n - 1)) {
+            j++;
+            port_w(0x8eea, r->pt[j][0]);
+            port_w(0x8aea, r->pt[j][1]);
+        }
+        port_w(0x9ae8, cmd);
+    }
+}
+
+/* The pixels a polygon fill draws, per test_polygon's model. */
+static void
+polygon_hits(const poly_edge_t *l, const poly_edge_t *r, int hits[80][120])
+{
+    int left[80];
+    int right[80];
+
+    polygon_edge_ends(l, left);
+    polygon_edge_ends(r, right);
+    memset(hits, 0, sizeof(int) * 80 * 120);
+    for (int y = 0; y < l->pt[l->n - 1][1]; y++)
+        if ((left[y] >= 0) && (right[y] >= 0))
+            for (int x = left[y]; x <= right[y] && left[y] < right[y]; x++)
+                hits[y][x]++;
+}
+
+static void
+test_polygon(void)
+{
+    static const poly_edge_t shapes[][2] = {
+        { { 4, { { 50, 14 }, { 30, 40 }, { 38, 54 }, { 26, 66 } } }, { 4, { { 50, 14 }, { 80, 24 }, { 90, 46 }, { 60, 66 } } } },
+        { { 2, { { 60, 14 }, { 28, 66 } } },                         { 2, { { 60, 14 }, { 92, 66 } } }                         },
+        { { 2, { { 30, 16 }, { 60, 66 } } },                         { 2, { { 90, 16 }, { 60, 66 } } }                         },
+        { { 2, { { 45, 18 }, { 25, 62 } } },                         { 2, { { 75, 18 }, { 95, 62 } } }                         },
+        { { 2, { { 58, 12 }, { 54, 68 } } },                         { 2, { { 62, 12 }, { 67, 68 } } }                         },
+        { { 3, { { 60, 12 }, { 30, 40 }, { 60, 68 } } },             { 3, { { 60, 12 }, { 90, 40 }, { 60, 68 } } }             },
+        { { 2, { { 90, 14 }, { 25, 66 } } },                         { 2, { { 96, 14 }, { 50, 66 } } }                         },
+        { { 2, { { 60, 20 }, { 60, 60 } } },                         { 2, { { 60, 20 }, { 60, 60 } } }                         },
+    };
+    uint32_t old = 0x5a5a5a5a & depth_mask();
+    int      hits[80][120];
+
+    port_w(0xbee8, 0xa000);
+    color_w(0xa6e8, color());
+    for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); s++)
+        for (int xor = 0; xor < 2; xor++) {
+            char what[32];
+
+            polygon_hits(&shapes[s][0], &shapes[s][1], hits);
+            memset(vram, 0x5a, sizeof(vram));
+            port_w(0xbae8, xor ? 0x0025 : 0x0027);
+            polygon_draw(&shapes[s][0], &shapes[s][1], 0x6011);
+            snprintf(what, sizeof(what), "shape %d, %s", (int) s, xor ? "XOR" : "NEW");
+            if (xor)
+                polyline_check(what, hits, old);
+            else {
+                int bad = 0;
+
+                for (int y = 0; y < 80; y++)
+                    for (int x = 0; x < 120; x++) {
+                        uint32_t want = hits[y][x] ? (color() & depth_mask()) : old;
+
+                        if ((pix(x, y) != want) && !bad++)
+                            check(0, "%s: pixel (%d, %d) is %X, not %X", what, x, y, pix(x, y), want);
+                    }
+            }
+        }
+}
+
+/* Polygon fill pattern (CMD type 11: Vision868 and Vision968 5.4.3.13, Trio32/64 13.3.3.13) as a real
+   Vision968 draws it: the pixels of test_polygon, each taken from the 8x8 pattern whose top left corner
+   PAT_X/PAT_Y (EAEAh/EAE8h) give, column (x & 7) and line (y & 7): "each copy is aligned to an 8-pixel
+   boundary". A colour pattern goes through FRGD_MIX = display memory (PIX_CNTL A000h); with a mono
+   pattern (PIX_CNTL A0C0h) a pattern pixel selects FRGD_MIX (all ones) or BKGD_MIX (zero). */
+#define POLY_PAT_X 128
+#define POLY_PAT_Y 8
+
+static void
+test_polygon_pattern(void)
+{
+    static const poly_edge_t shape[2] = {
+        { 4, { { 50, 14 }, { 30, 40 }, { 38, 54 }, { 26, 66 } } },
+        { 4, { { 50, 14 }, { 80, 24 }, { 90, 46 }, { 60, 66 } } }
+    };
+    static const uint8_t mono[8] = { 0xf0, 0x88, 0x84, 0x82, 0x81, 0x41, 0x21, 0x1f };
+    uint32_t             old     = 0x5a5a5a5a & depth_mask();
+    uint32_t             bg      = 0x00123456 & depth_mask();
+    int                  hits[80][120];
+
+    polygon_hits(&shape[0], &shape[1], hits);
+    for (int m = 0; m < 2; m++) {
+        int bad = 0;
+
+        memset(vram, 0x5a, sizeof(vram));
+        if (m) {
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                    pix_w(POLY_PAT_X + x, POLY_PAT_Y + y, ((mono[y] << x) & 0x80) ? depth_mask() : 0);
+            color_w(0xaee8, 0xffffffff); /* RD_MASK */
+            port_w(0xbee8, 0xa0c0);
+            port_w(0xbae8, 0x0027);
+            port_w(0xb6e8, 0x0007);
+            color_w(0xa6e8, color());
+            color_w(0xa2e8, bg);
+        } else {
+            blt_source(POLY_PAT_X, POLY_PAT_Y, 8, 8);
+            port_w(0xbee8, 0xa000);
+            port_w(0xbae8, 0x0067);
+        }
+        port_w(0xeaea, POLY_PAT_X);
+        port_w(0xeae8, POLY_PAT_Y);
+        polygon_draw(&shape[0], &shape[1], m ? 0x6813 : 0x6811);
+        for (int y = 0; y < 80; y++)
+            for (int x = 0; x < 120; x++) {
+                uint32_t want = old;
+
+                if (hits[y][x] && m)
+                    want = ((mono[y & 7] << (x & 7)) & 0x80) ? color() : bg;
+                else if (hits[y][x])
+                    want = blt_pixel(POLY_PAT_X + (x & 7), POLY_PAT_Y + (y & 7));
+                if ((pix(x, y) != want) && !bad++)
+                    check(0, "%s pattern: pixel (%d, %d) is %X, not %X", m ? "mono" : "colour", x, y, pix(x, y), want);
+            }
+    }
+}
+
+/* 4-point trapezoid fill (CMD type 4: Vision868 and Vision968 5.4.3.14, Trio32/64 13.3.3.14) as a real
+   Vision968 draws it: one step of a polygon fill (see test_polygon) with edge 1 from CUR_X/CUR_Y to
+   DESTX/DESTY and edge 2 from CUR_X2 to DESTX2 on the same two lines (CUR_Y2 and DESTY2 aren't used),
+   but the edges can come in either order: each line from CUR_Y down to the one above DESTY is filled
+   between the last pixels the two edges draw on it, when they differ. Type 12 tiles the pattern at
+   PAT_X/PAT_Y into the same pixels. */
+static void
+test_trapezoid(void)
+{
+    static const int shapes[][4][2] = {
+        { { 45, 16 }, { 28, 60 }, { 70, 16 }, { 92, 60 } }, /* the books' kind */
+        { { 60, 14 }, { 28, 64 }, { 60, 14 }, { 92, 64 } }, /* point on top */
+        { { 30, 16 }, { 90, 64 }, { 90, 16 }, { 30, 64 } }, /* edges crossing */
+        { { 70, 16 }, { 92, 60 }, { 45, 16 }, { 28, 60 } }, /* edge 1 on the right */
+        { { 56, 12 }, { 52, 68 }, { 60, 12 }, { 67, 68 } }, /* steep */
+        { { 24, 34 }, { 50, 40 }, { 90, 34 }, { 96, 40 } }  /* shallow */
+    };
+    uint32_t old = 0x5a5a5a5a & depth_mask();
+    int      hits[80][120];
+
+    for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); s++)
+        for (int m = 0; m < 3; m++) {
+            const int (*p)[2] = shapes[s];
+            poly_edge_t e1    = {
+                2, { { p[0][0], p[0][1] }, { p[1][0], p[1][1] } }
+            };
+            poly_edge_t e2 = {
+                2, { { p[2][0], p[0][1] }, { p[3][0], p[1][1] } }
+            };
+            int left[80];
+            int right[80];
+            int bad = 0;
+
+            polygon_edge_ends(&e1, left);
+            polygon_edge_ends(&e2, right);
+            memset(hits, 0, sizeof(hits));
+            for (int y = p[0][1]; y < p[1][1]; y++) {
+                int lo = MIN(left[y], right[y]);
+                int hi = MAX(left[y], right[y]);
+
+                for (int x = lo; (x <= hi) && (lo < hi); x++)
+                    hits[y][x]++;
+            }
+            if (m == 2)
+                blt_source(POLY_PAT_X, POLY_PAT_Y, 8, 8);
+            else
+                memset(vram, 0x5a, sizeof(vram));
+            port_w(0xbee8, 0xa000);
+            port_w(0xbae8, (m == 2) ? 0x0067 : (m ? 0x0025 : 0x0027));
+            color_w(0xa6e8, color());
+            port_w(0xeaea, POLY_PAT_X);
+            port_w(0xeae8, POLY_PAT_Y);
+            port_w(0x86e8, p[0][0]);
+            port_w(0x82e8, p[0][1]);
+            port_w(0x8ee8, p[1][0]);
+            port_w(0x8ae8, p[1][1]);
+            port_w(0x86ea, p[2][0]);
+            port_w(0x82ea, 0); /* not used */
+            port_w(0x8eea, p[3][0]);
+            port_w(0x8aea, 0);
+            port_w(0x9ae8, (m == 2) ? 0x8811 : 0x8011);
+            for (int y = 0; y < 80; y++)
+                for (int x = 0; x < 120; x++) {
+                    uint32_t want = old;
+
+                    if (hits[y][x] && (m == 2))
+                        want = blt_pixel(POLY_PAT_X + (x & 7), POLY_PAT_Y + (y & 7));
+                    else if (hits[y][x])
+                        want = m ? (old ^ (color() & depth_mask())) : (color() & depth_mask());
+                    if ((pix(x, y) != want) && !bad++)
+                        check(0, "shape %d, %s: pixel (%d, %d) is %X, not %X", (int) s,
+                              (m == 2) ? "pattern" : (m ? "XOR" : "NEW"), x, y, pix(x, y), want);
+                }
+        }
+}
+
+/* An edge of a Bresenham parameter trapezoid with the books' parameters for the line from (x1, y1) to
+   (x2, y2): the X of its last pixel on each line, and the lines it reaches (last[] = -1 elsewhere). */
+static void
+trapezoid_bres_model(int x1, int y1, int x2, int y2, int last[80], int *last_y)
+{
+    int dx  = x2 - x1;
+    int dy  = y2 - y1;
+    int max = MAX(abs(dx), abs(dy));
+    int min = MIN(abs(dx), abs(dy));
+    int e   = 2 * min - max - (dx < 0);
+
+    for (int y = 0; y < 80; y++)
+        last[y] = -1;
+    last[y1] = x1;
+    for (int k = 0; k < max - 1; k++) { /* MAJ_AXIS_PCNT = MAX - 1 steps */
+        if (abs(dy) > abs(dx)) {
+            y1++;
+            if (e >= 0)
+                x1 += (dx < 0) ? -1 : 1;
+        } else {
+            x1 += (dx < 0) ? -1 : 1;
+            if (e >= 0)
+                y1++;
+        }
+        e += (e >= 0) ? 2 * (min - max) : 2 * min;
+        last[y1] = x1;
+    }
+    *last_y = y1;
+}
+
+static void
+trapezoid_bres_edge_w(uint16_t port_x, uint16_t port_y, uint16_t port_dia, uint16_t port_ax, uint16_t port_err,
+                      uint16_t port_maj, int x1, int y1, int x2, int y2)
+{
+    int dx  = x2 - x1;
+    int dy  = y2 - y1;
+    int max = MAX(abs(dx), abs(dy));
+    int min = MIN(abs(dx), abs(dy));
+
+    port_w(port_x, x1);
+    port_w(port_y, y1);
+    port_w(port_maj, max - 1);
+    port_w(port_dia, (2 * (min - max)) & 0x3fff);
+    port_w(port_ax, 2 * min);
+    port_w(port_err, (2 * min - max - (dx < 0)) & 0x3fff);
+}
+
+/* Bresenham parameter trapezoid fill (CMD type 5: Vision868 and Vision968 5.4.3.16, Trio32/64 13.3.3.16) as a
+   real Vision968 draws it with the books' parameters: each edge takes MAJ_AXIS_PCNT steps with the error
+   term and step constants it is given, edge 1 in the direction of CMD bits 7-5, edge 2 in that of CMD2;
+   each line edge 1 reaches but its last one is filled between the last pixels of the two edges, when they
+   differ, the edges in either order; an edge that has used up its steps stays where it is. Type 13 tiles
+   the pattern at PAT_X/PAT_Y into the same pixels. (Edge 2 has as many steps as edge 1 or fewer here: when
+   it still had steps left at the end, the real chip drew edge 2 of the next ones differently.) */
+static void
+test_trapezoid_bres(void)
+{
+    static const int shapes[][4][2] = {
+        { { 45, 16 }, { 28, 60 }, { 70, 16 },  { 92, 60 } }, /* the books' kind */
+        { { 60, 14 }, { 28, 64 }, { 60, 14 },  { 92, 64 } }, /* point on top */
+        { { 70, 16 }, { 92, 60 }, { 45, 16 },  { 28, 60 } }, /* edge 1 on the right */
+        { { 30, 30 }, { 2, 40 },  { 50, 30 },  { 76, 40 } }, /* X major */
+        { { 80, 16 }, { 30, 60 }, { 110, 16 }, { 60, 60 } }, /* both going -X, X major */
+        { { 45, 16 }, { 28, 60 }, { 70, 16 },  { 80, 40 } }  /* edge 2 shorter */
+    };
+    uint32_t old = 0x5a5a5a5a & depth_mask();
+    int      hits[80][120];
+
+    for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); s++)
+        for (int m = 0; m < 3; m++) {
+            const int (*p)[2] = shapes[s];
+            int left[80];
+            int right[80];
+            int y_end1;
+            int y_end2;
+            int bad = 0;
+            int d1  = 0x80 | ((abs(p[1][1] - p[0][1]) > abs(p[1][0] - p[0][0])) ? 0x40 : 0) | ((p[1][0] >= p[0][0]) ? 0x20 : 0);
+            int d2  = 0x80 | ((abs(p[3][1] - p[2][1]) > abs(p[3][0] - p[2][0])) ? 0x40 : 0) | ((p[3][0] >= p[2][0]) ? 0x20 : 0);
+            int x2  = -1;
+
+            trapezoid_bres_model(p[0][0], p[0][1], p[1][0], p[1][1], left, &y_end1);
+            trapezoid_bres_model(p[2][0], p[2][1], p[3][0], p[3][1], right, &y_end2);
+            memset(hits, 0, sizeof(hits));
+            for (int y = p[0][1]; y < y_end1; y++) {
+                int lo;
+                int hi;
+
+                if (right[y] >= 0)
+                    x2 = right[y];
+                lo = MIN(left[y], x2);
+                hi = MAX(left[y], x2);
+                for (int x = lo; (x <= hi) && (lo < hi); x++)
+                    hits[y][x]++;
+            }
+            if (m == 2)
+                blt_source(POLY_PAT_X, POLY_PAT_Y, 8, 8);
+            else
+                memset(vram, 0x5a, sizeof(vram));
+            port_w(0xbee8, 0xa000);
+            port_w(0xbae8, (m == 2) ? 0x0067 : (m ? 0x0025 : 0x0027));
+            color_w(0xa6e8, color());
+            port_w(0xeaea, POLY_PAT_X);
+            port_w(0xeae8, POLY_PAT_Y);
+            trapezoid_bres_edge_w(0x86e8, 0x82e8, 0x8ee8, 0x8ae8, 0x92e8, 0x96e8, p[0][0], p[0][1], p[1][0], p[1][1]);
+            trapezoid_bres_edge_w(0x86ea, 0x82ea, 0x8eea, 0x8aea, 0x92ea, 0x96ea, p[2][0], p[2][1], p[3][0], p[3][1]);
+            port_w(0x9aea, d2);
+            port_w(0x9ae8, ((m == 2) ? 0xa811 : 0xa011) | d1);
+            for (int y = 0; y < 80; y++)
+                for (int x = 0; x < 120; x++) {
+                    uint32_t want = old;
+
+                    if (hits[y][x] && (m == 2))
+                        want = blt_pixel(POLY_PAT_X + (x & 7), POLY_PAT_Y + (y & 7));
+                    else if (hits[y][x])
+                        want = m ? (old ^ (color() & depth_mask())) : (color() & depth_mask());
+                    if ((pix(x, y) != want) && !bad++)
+                        check(0, "shape %d, %s: pixel (%d, %d) is %X, not %X", (int) s,
+                              (m == 2) ? "pattern" : (m ? "XOR" : "NEW"), x, y, pix(x, y), want);
+                }
+        }
+}
+
+/* Packed ALT_ERR: a store to 8112h, or the high half of a doubleword store to 8110h, writes ERR_TERM2 (92EAh;
+   Vision868 and Vision968 table 5-1, p. 5-2; Trio32/64 table 13-1, p. 13-5). Only Bresenham parameter trapezoids
+   read it, so the test draws one with ERR_TERM2 through the port, then with a wrong value through the port
+   corrected through packed MMIO. On a real Vision968 a trapezoid came out the same all three ways, and a wrong
+   value through 8112h after the right one through the port drew the wrong edge. */
+static void
+test_packed_err_term2(void)
+{
+    static const int p[4][2] = {
+        { 45, 16 },
+        { 28, 60 },
+        { 70, 16 },
+        { 92, 60 }
+    };
+    static uint32_t ref[80][120];
+    int             d1   = 0xc0 | ((p[1][0] >= p[0][0]) ? 0x20 : 0);
+    int             d2   = 0xc0 | ((p[3][0] >= p[2][0]) ? 0x20 : 0);
+    int             dx1  = p[1][0] - p[0][0];
+    int             dx2  = p[3][0] - p[2][0];
+    int             e1   = (2 * MIN(abs(dx1), p[1][1] - p[0][1]) - MAX(abs(dx1), p[1][1] - p[0][1]) - (dx1 < 0)) & 0x3fff;
+    int             e2   = (2 * MIN(abs(dx2), p[3][1] - p[2][1]) - MAX(abs(dx2), p[3][1] - p[2][1]) - (dx2 < 0)) & 0x3fff;
+    int             diff = 0;
+
+    for (int pass = 0; pass < 4; pass++) {
+        int bad = 0;
+
+        memset(vram, 0x5a, sizeof(vram));
+        port_w(0xbee8, 0xa000);
+        port_w(0xbae8, 0x0027);
+        color_w(0xa6e8, color());
+        trapezoid_bres_edge_w(0x86e8, 0x82e8, 0x8ee8, 0x8ae8, 0x92e8, 0x96e8, p[0][0], p[0][1], p[1][0], p[1][1]);
+        trapezoid_bres_edge_w(0x86ea, 0x82ea, 0x8eea, 0x8aea, 0x92ea, 0x96ea, p[2][0], p[2][1], p[3][0], p[3][1]);
+        if (pass)
+            port_w(0x92ea, (e2 - 40) & 0x3fff);
+        if (pass == 1)
+            mmio_w(0xa8112, e2);
+        else if (pass == 2)
+            mmio_l(0xa8110, (e2 << 16) | e1);
+        port_w(0x9aea, d2);
+        port_w(0x9ae8, 0xa011 | d1);
+        for (int y = 0; y < 80; y++)
+            for (int x = 0; x < 120; x++) {
+                if (!pass)
+                    ref[y][x] = pix(x, y);
+                else if (pass == 3)
+                    diff += (pix(x, y) != ref[y][x]);
+                else if ((pix(x, y) != ref[y][x]) && !bad++)
+                    check(0, "%s: pixel (%d, %d) is %X, not %X", (pass == 1) ? "8112h" : "8110h", x, y, pix(x, y),
+                          ref[y][x]);
+            }
+    }
+    check(diff, "a wrong ERR_TERM2 draws the same trapezoid");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -2158,6 +3016,7 @@ main(int argc, char **argv)
     test_init_io();
     test_pc98_linear_window();
     test_pc98_host_data();
+    test_pc98_melco_wsn_v();
 
     run("dac_lock", test_dac_lock, C_ALL);
     run("cur_xy", test_cur_xy, C_ALL);
@@ -2165,6 +3024,8 @@ main(int argc, char **argv)
     run("bee8_mmio32", test_bee8_mmio32,
         C_928 | C_928PCI | C_864 | C_868 | C_964 | C_968 | C_TRIO32 | C_TRIO64 | C_TRIO64V | C_TRIO64V2);
     run("packed_mmio", test_packed_mmio, C_868 | C_968 | C_TRIO32 | C_TRIO64 | C_TRIO64V | C_TRIO64V2);
+    run("ge_reset_port", test_ge_reset_port, C_864 | C_964 | C_868 | C_968 | C_TRIO32 | C_TRIO64 | C_TRIO64V | C_TRIO64V2);
+    run("ge_reset_mmio", test_ge_reset_mmio, C_868 | C_968 | C_TRIO64V | C_TRIO64V2);
     run("rect_scissors", test_rect_scissors, C_ALL);
     run("mixes", test_mixes, C_ALL);
     run("wrt_mask", test_wrt_mask, C_ALL);
@@ -2194,6 +3055,14 @@ main(int argc, char **argv)
     run("line_pattern_var", test_line_pattern_var, C_TRIO64V);
     run("line_draw_off", test_line_draw_off, C_BOOK);
     run("line_end", test_line_end, C_TRIO64V);
+    run("bres_readback", test_bres_readback, C_ALL);
+    run("ropblt", test_ropblt, C_868 | C_968);
+    run("polyline", test_polyline, C_TRIO64 | C_868 | C_968);
+    run("polygon", test_polygon, C_TRIO64 | C_868 | C_968);
+    run("polygon_pattern", test_polygon_pattern, C_TRIO64 | C_868 | C_968);
+    run("trapezoid", test_trapezoid, C_TRIO64 | C_868 | C_968);
+    run("trapezoid_bres", test_trapezoid_bres, C_TRIO64 | C_868 | C_968);
+    run("packed_err_term2", test_packed_err_term2, C_TRIO64 | C_868 | C_968);
 
     if (verbose)
         print_matrix();

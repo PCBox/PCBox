@@ -79,7 +79,7 @@ nv3_dma_write8(uint32_t inst, uint32_t offset, uint8_t val)
     if (target == NV3_DMA_TARGET_NODE_VRAM) {
         addr &= nv3->nvbase.svga.vram_mask;
         nv3->nvbase.svga.vram[addr]                  = val;
-        nv3->nvbase.svga.changedvram[addr >> 12]     = changeframecount;
+        nv3->nvbase.svga.changedvram[addr >> 12]     = nv3->nvbase.svga.monitor->mon_changeframecount;
     } else
         dma_bm_write(addr, &val, 1, 1);
 }
@@ -93,7 +93,7 @@ nv3_dma_write32(uint32_t inst, uint32_t offset, uint32_t val)
     if (target == NV3_DMA_TARGET_NODE_VRAM) {
         addr &= nv3->nvbase.svga.vram_mask & ~3;
         *(uint32_t *) &nv3->nvbase.svga.vram[addr] = val;
-        nv3->nvbase.svga.changedvram[addr >> 12]    = changeframecount;
+        nv3->nvbase.svga.changedvram[addr >> 12]    = nv3->nvbase.svga.monitor->mon_changeframecount;
     } else
         dma_bm_write(addr, (uint8_t *) &val, 4, 4);
 }
@@ -162,7 +162,7 @@ nv3_m2mf_write8(uint32_t inst, uint32_t offset, uint8_t val)
     if (inst == NV3_M2MF_VRAM) {
         offset &= nv3->nvbase.svga.vram_mask;
         nv3->nvbase.svga.vram[offset]              = val;
-        nv3->nvbase.svga.changedvram[offset >> 12] = changeframecount;
+        nv3->nvbase.svga.changedvram[offset >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
     } else
         nv3_dma_write8(inst, offset, val);
 }

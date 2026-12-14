@@ -25,6 +25,7 @@
 #include "sdl_shader.h"
 #ifdef USE_SDL_IMGUI_UI
 #    include "sdl_ui.h"
+#    include "sdl_ui_sbar.h"
 #endif
 #include "cpu.h"
 
@@ -177,7 +178,7 @@ sdl_stretch(int *w, int *h, int *x, int *y)
 static int
 sdl_blit_invalid(int x, int y, int w, int h)
 {
-    if (!sdl_enabled || (x < 0) || (y < 0) || (w <= 0) || (h <= 0) || (w > 2048) || (h > 2048) || (buffer32 == NULL))
+    if (!sdl_enabled || (x < 0) || (y < 0) || (w <= 0) || (h <= 0) || (x > 2048 - w) || (y > 2048 - h))
         return 1;
 
 #ifdef USE_SDL_SHADER_PIPELINE
@@ -188,22 +189,26 @@ sdl_blit_invalid(int x, int y, int w, int h)
 }
 
 void
-sdl_blit_shim(int x, int y, int w, int h, int monitor_index)
+sdl_blit_shim(int x, int y, int w, int h, monitor_t *monitor)
 {
+    if (monitor != video_primary_monitor || sdl_blit_invalid(x, y, w, h)) {
+        video_blit_complete_monitor(monitor);
+        return;
+    }
+
     params.x = x;
     params.y = y;
     params.w = w;
     params.h = h;
 
-    if (!sdl_blit_invalid(x, y, w, h) || (monitor_index >= 1))
-        for (int row = 0; row < h; ++row)
-            video_copy(&(((uint8_t *) pixeldata)[row * 2048 * sizeof(uint32_t)]), &(buffer32->line[y + row][x]), w * sizeof(uint32_t));
+    for (int row = 0; row < h; ++row)
+        video_copy(&(((uint8_t *) pixeldata)[row * 2048 * sizeof(uint32_t)]), &(monitor->target_buffer->line[y + row][x]), w * sizeof(uint32_t));
 
-    if (monitors[monitor_index].mon_screenshots_raw)
-        video_screenshot((uint32_t *) pixeldata, 0, 0, 2048);
+    if (monitor->mon_screenshots_raw)
+        video_screenshot_monitor((uint32_t *) pixeldata, 0, 0, 2048, monitor);
     blitreq = 1;
 
-    video_blit_complete_monitor(monitor_index);
+    video_blit_complete_monitor(monitor);
 }
 
 void ui_window_title_real(void);
@@ -667,16 +672,16 @@ sdl_init_common(int flags)
     sdl_win   = SDLCompat_CreateWindow("86Box",
                                          use_window_pos ? window_x : SDL_WINDOWPOS_CENTERED,
                                          use_window_pos ? window_y : SDL_WINDOWPOS_CENTERED,
-                                         scrnsz_x, scrnsz_y, window_flags);
+                                         video_primary_monitor->mon_scrnsz_x, video_primary_monitor->mon_scrnsz_y, window_flags);
 #ifdef USE_SDL_IMGUI_UI
     sdl_set_qt_title();
 #endif
     sdl_set_fs(video_fullscreen);
     if (!(video_fullscreen & 1)) {
         if (vid_resize & 2)
-            plat_resize(fixed_size_x, fixed_size_y, 0);
+            plat_resize(fixed_size_x, fixed_size_y, video_primary_monitor);
         else
-            plat_resize(scrnsz_x, scrnsz_y, 0);
+            plat_resize(video_primary_monitor->mon_scrnsz_x, video_primary_monitor->mon_scrnsz_y, video_primary_monitor);
     }
     if ((vid_resize < 2) && window_remember) {
         SDL_SetWindowSize(sdl_win, window_w, window_h);
@@ -752,7 +757,7 @@ plat_mouse_capture(int on)
 }
 
 void
-plat_resize(int w, int h, UNUSED(int monitor_index))
+plat_resize(int w, int h, UNUSED(monitor_t *monitor))
 {
     SDL_LockMutex(sdl_mutex);
     resize_w       = w;
@@ -813,11 +818,10 @@ ui_window_title(char *str)
     if (!str)
         return sdl_win_title;
 #ifdef USE_SDL_IMGUI_UI
-    /* Provisional: the UI shows what the title used to in its status bar,
-       and the title stays as set by sdl_set_qt_title(). */
+    /* The status bar shows the speed instead, and the title stays as set by
+       sdl_set_qt_title(). */
     memset(sdl_win_title, 0, sizeof(sdl_win_title));
     strncpy(sdl_win_title, str, sizeof(sdl_win_title) - 1);
-    sdl_ui_set_status_text(sdl_win_title);
 #else
 #    ifdef __APPLE__
     if (eventthread == SDL_GetCurrentThreadID())
@@ -844,22 +848,28 @@ ui_emu_status(int speed_percent)
     char temp[200];
     snprintf(temp, sizeof(temp), mouse_msg[mouse_msg_idx], speed_percent);
     ui_window_title(temp);
+#ifdef USE_SDL_IMGUI_UI
+    sdl_ui_sbar_set_speed(speed_percent);
+#endif
 }
 
 void
-ui_init_monitor(UNUSED(int monitor_index))
+ui_init_monitor(UNUSED(monitor_t *monitor))
 {
     /* No-op. */
 }
 
 void
-ui_deinit_monitor(UNUSED(int monitor_index))
+ui_deinit_monitor(UNUSED(monitor_t *monitor))
 {
     /* No-op. */
 }
 
+atomic_bool sdl_resize_pending;
+
 void
-plat_resize_request(UNUSED(int w), UNUSED(int h), int monitor_index)
+plat_resize_request(UNUSED(int w), UNUSED(int h), monitor_t *monitor)
 {
-    atomic_store((&doresize_monitors[monitor_index]), 1);
+    if (monitor == video_primary_monitor)
+        atomic_store(&sdl_resize_pending, 1);
 }

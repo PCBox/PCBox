@@ -202,20 +202,77 @@ msgstr "The test pattern on %1 takes a colour as #RRGGBB, or nothing for colour 
 msgid "IBM 5272 color"
 msgstr "IBM 5272 colour"
 
-msgid "Generic"
+msgid "Initialize memory switch on boot (SW3)"
+msgstr "Initialise memory switch on boot (SW3)"
+
+msgid "Display output"
 msgstr ""
 
-msgid "RS-MIDI Sound Module"
+msgid "VGA passthrough"
 msgstr ""
 
-msgid "Computer interface"
+msgid "Separate monitor"
 msgstr ""
 
-msgid "Any bit rate"
+msgid "Send &underscore"
 msgstr ""
 
-msgid "PC-1 (31250 bps, NEC PC-9800)"
+msgid "Type an underscore (Shift+RO)"
 msgstr ""
 
-msgid "PC-2 (38400 bps, IBM PC/AT)"
+msgid "%1x"
+msgstr ""
+
+msgid "&Properties…"
+msgstr ""
+
+msgid "CD-ROM drive properties"
+msgstr ""
+
+msgid "Floppy drive properties"
+msgstr ""
+
+msgid "Hard disk properties"
+msgstr ""
+
+msgid "MD DATA drive properties"
+msgstr ""
+
+msgid "Magneto-optical drive properties"
+msgstr ""
+
+msgid "Removable disk drive properties"
+msgstr ""
+
+msgid "Tape drive properties"
+msgstr ""
+
+msgid "FDC %1"
+msgstr ""
+
+msgid "Add a new CD-ROM drive"
+msgstr ""
+
+msgid "Add a new MD DATA drive"
+msgstr ""
+
+msgid "Add a new floppy drive"
+msgstr ""
+
+msgid "Add a new magneto-optical drive"
+msgstr ""
+
+msgid "Add a new removable disk drive"
+msgstr ""
+
+msgid "Add a new tape drive"
+msgstr ""
+
+msgid "No drives"
+msgstr ""
+
+msgid "No free channels"
+msgstr ""
+
+msgid "Parallel port"
 msgstr ""

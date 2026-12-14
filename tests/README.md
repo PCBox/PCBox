@@ -51,6 +51,18 @@ strides and truncated DMA limits. Run with `ctest --test-dir build -R NV4.Sync2D
 
 ## Summary of current tests
 
+# QCOW2 disk images
+
+Build `hdd_image_tests` with `BUILD_TESTING=ON`, then run
+`ctest --test-dir build -R '^Qcow2' --output-on-failure`.
+The tests use the production QCOW2 backend and hard disk image layer on
+temporary files: model-based random I/O, metadata growth, backing files,
+corrupt metadata, internal snapshots made by `qemu-img`, repair,
+subclusters, data files, discard, compressed writes, bitmaps (kept and
+managed), commit and relink; encrypted images are refused. With `qemu-img` installed they also check every
+image with `qemu-img check` and compare contents with QEMU. See
+`tests/disk/README.md`.
+
 # CPU external interrupt polling
 
 Build `cpu_interrupt_tests` with `BUILD_TESTING=ON`, then run

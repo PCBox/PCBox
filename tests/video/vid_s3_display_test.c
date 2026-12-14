@@ -5,8 +5,6 @@
 #include "../../src/video/vid_s3.c"
 
 double cpuclock = 50000000.0;
-monitor_t monitors[MONITORS_NUM];
-int monitor_index_global;
 uint32_t *video_15to32, *video_16to32;
 
 /* These RAMDACs are not used by the tested cards. */
@@ -202,7 +200,6 @@ test_16color(int chip, int width, int accelerated)
         assert(s3.accel.sy == -1);
 
         /* Cursor masks must remain raw VRAM bytes in the packed display mode. */
-        monitors[0].target_buffer = &bitmap;
         svga->hwcursor_latch.addr = 0x80000;
         svga->crtc[0x0e] = 0xf1;
         for (int i = 0; i < 16; i += 4) {
@@ -264,11 +261,51 @@ test_16color(int chip, int width, int accelerated)
     assert(svga->render == (accelerated ? svga_render_8bpp_highres : s3_render_4bpp_highres));
 }
 
+static void
+test_packed_vga_scanline(void)
+{
+    uint8_t vram[16] = { 0x19, 0x21, 0x3a, 0x43, 0, 0, 0, 0, 0, 0, 0, 0, 0x54, 0x6c, 0x72, 0x8d };
+    uint8_t changed[2] = { 1, 0 };
+    uint32_t palette[256];
+    uint32_t pixels[18] = { 0 };
+    static bitmap_t bitmap;
+    static svga_t svga;
+    monitor_t monitor = { .target_buffer = &bitmap };
+    const uint8_t expected[] = { 0x54, 0x6c, 0x72, 0x8d, 0x19, 0x21, 0x3a, 0x43 };
+
+    for (unsigned i = 0; i < 256; i++)
+        palette[i] = 0xff000000u | i;
+    bitmap.line[0] = pixels;
+    svga.monitor = &monitor;
+    svga.vram = vram;
+    svga.changedvram = changed;
+    svga.vram_display_mask = sizeof(vram) - 1;
+    svga.map8 = palette;
+    svga.memaddr = 15;
+    svga.plane_mask = 0xf;
+    svga.dac_mask = 0x3f;
+    svga.force_old_addr = 1;
+    svga.gdcreg[5] = 0x40;
+    svga.crtc[0x14] = 0x40;
+    svga.crtc[0x17] = 0xa3;
+    svga.x_add = 1;
+    svga.hdisp = 8;
+    svga.firstline_draw = 2000;
+
+    svga_render_8bpp_lowres(&svga);
+    for (unsigned i = 0; i < sizeof(expected); i++) {
+        assert(pixels[1 + 2 * i] == palette[expected[i] & svga.dac_mask]);
+        assert(pixels[2 + 2 * i] == pixels[1 + 2 * i]);
+    }
+    assert(pixels[0] == 0 && pixels[17] == 0);
+    assert(svga.memaddr == 7 && svga.firstline_draw == 0 && svga.lastline_draw == 0);
+}
+
 /* Horizontal blanking: an end of 0 that isn't reached before the line wraps blanks until the end of
    the line (a real Trio64V+ shows the first character; ends of 1 and 2 hide the first 2 and 3). The
    CRTC values are those of VBE modes 101h and 103h in BIOSes of the Vision864. */
 static void
-test_hblank_end(int chip)
+test_hblank_end(int chip, void (*recalc)(svga_t *))
 {
     static const struct {
         uint8_t cr0, cr2, cr3, cr5;
@@ -277,6 +314,7 @@ test_hblank_end(int chip)
         { 0x64, 0x4f, 0x80, 0x1a, 104 }, /* Phoenix, 640x480: ends at 0, at the wrap */
         { 0x7b, 0x64, 0x80, 0x11, 127 }, /* DEC, 800x600: the same */
         { 0x64, 0x4f, 0x81, 0x1a, 1   }, /* Ends at 1 after the wrap */
+        { 0x64, 0x50, 0x80, 0x1a, 104 }, /* Blank starts past the display end: ends at 0, at the wrap */
         { 0x7f, 0x63, 0x00, 0x10, 0   }, /* Phoenix, 800x600: ends at 80h, before the wrap */
         { 0x5f, 0x50, 0x82, 0x80, 34  }  /* VGA, 640x480: ends before the wrap */
     };
@@ -304,7 +342,7 @@ test_hblank_end(int chip)
         svga->hblank_end_val      = (cases[i].cr3 & 0x1f) | ((cases[i].cr5 & 0x80) ? 0x20 : 0x00);
         s3.chip                   = chip;
         s3.vram_mask              = sizeof(vram) - 1;
-        s3_recalctimings(svga);
+        recalc(svga);
         assert(svga->hblankstart == cases[i].cr2);
         assert(svga->hblank_end_val == cases[i].end);
     }
@@ -416,10 +454,13 @@ main(void)
                                           S3_TRIO32, S3_TRIO64, S3_TRIO64V, S3_TRIO64V2 };
     static const int hblank_chips[] = { S3_86C911, S3_86C924, S3_86C928, S3_86C928PCI, S3_86C801, S3_86C805, S3_86C805I,
                                         S3_VISION964, S3_VISION864, S3_VISION868, S3_TRIO32, S3_TRIO64 };
+    static const int hblank_trio64v_chips[] = { S3_TRIO64V, S3_TRIO64V2 };
 
     test_pc98_24bpp();
     for (size_t i = 0; i < sizeof(hblank_chips) / sizeof(hblank_chips[0]); i++)
-        test_hblank_end(hblank_chips[i]);
+        test_hblank_end(hblank_chips[i], s3_recalctimings);
+    for (size_t i = 0; i < sizeof(hblank_trio64v_chips) / sizeof(hblank_trio64v_chips[0]); i++)
+        test_hblank_end(hblank_trio64v_chips[i], s3_trio64v_recalctimings);
 
     for (size_t i = 0; i < sizeof(dac_mask_chips) / sizeof(dac_mask_chips[0]); i++)
         test_dac_mask(dac_mask_chips[i]);
@@ -430,5 +471,6 @@ main(void)
             test_16color(chip, 1024, accelerated);
         }
     }
+    test_packed_vga_scanline();
     return 0;
 }

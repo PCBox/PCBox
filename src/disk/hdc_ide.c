@@ -187,6 +187,7 @@ typedef struct ide_board_t {
     int        inited;
     int        diag;
     int        force_ata3;
+    int        pdc20262_quirk;
     int        turbo_mapped;
 
     /* Optional controller-local PIO data-port wait, in nanoseconds per 16-bit word. */
@@ -1664,9 +1665,7 @@ ide_read_sectors(ide_t *ide, uint32_t sector, uint32_t count, uint8_t *buffer)
         return ret;
     }
 
-    FILE *image = ide->cf->image;
-    return (fseeko64(image, (off64_t) sector * 512, SEEK_SET) == 0 &&
-            fread(buffer, 512, count, image) == count) ? 0 : -1;
+    return hdd_file_pread(ide->cf->image, buffer, (size_t) count * 512, (uint64_t) sector * 512);
 }
 
 static int
@@ -1680,9 +1679,9 @@ ide_write_sectors(ide_t *ide, uint32_t sector, uint32_t count, uint8_t *buffer)
         return ret;
     }
 
-    FILE *image = ide->cf->image;
-    return (!ide->cf->wp && fseeko64(image, (off64_t) sector * 512, SEEK_SET) == 0 &&
-            fwrite(buffer, 512, count, image) == count && fflush(image) == 0) ? 0 : -1;
+    if (ide->cf->wp)
+        return -1;
+    return hdd_file_pwrite(ide->cf->image, buffer, (size_t) count * 512, (uint64_t) sector * 512);
 }
 
 static void
@@ -3490,8 +3489,11 @@ ide_readb(uint16_t addr, void *priv)
         case 0x6: /* Drive/Head */
             if (ide->type == IDE_NONE)
                 ret = 0x7f;
-            else
+            else {
                 ret = ide->tf->drvsel | ((ch & 1) ? 0xb0 : 0xa0);
+                if (dev->pdc20262_quirk)
+                    ret ^= 0x10;
+            }
             break;
 
         /* For ATAPI: Bit 5 is DMA ready, but without overlapped or interlaved DMA, it is
@@ -3709,9 +3711,13 @@ ide_callback(void *priv)
             break;
 
         case WIN_FLUSH_CACHE:
+            /* Also FLUSH CACHE EXT: the image reaches stable storage first.
+               A failed host flush is logged but never aborts the command. */
             if (ide->type == IDE_ATAPI)
                 err = ABRT_ERR;
             else {
+                if ((ide->type == IDE_HDD) && (hdd_image_flush(ide->hdd_num) < 0))
+                    ide_log("IDE %i: host flush of hard disk %i failed, ignored\n", ide->channel, ide->hdd_num);
                 ide->tf->atastat = DRDY_STAT | DSC_STAT;
                 ide_irq_raise(ide);
             }
@@ -4336,6 +4342,26 @@ ide_board_set_force_ata3(int board, int force_ata3)
         ide_boards[board]->force_ata3 = force_ata3;
 }
 
+/* The Promise Ultra66 (PDC20262) BIOS 2.00b18 interrupt handler ends by
+   toggling the device-select bit of the drive/head register and reading
+   the other device's status (FUN_15fd in U66 2.00b18), a workaround for
+   the 20262's interrupt-clear erratum. On the real chip the toggle is
+   harmless in context; in an emulator the interrupt lands between the
+   IDENTIFY wait loop's status polls, the toggle selects the other
+   (absent) device, and every following status read misses the drive
+   that just asserted DRQ. Modelling the 20262 drive/head readback with
+   the select bit inverted makes the handler's toggle write back the
+   device that was already selected, which is the observed net effect
+   on hardware. Only the 20262 boards get this. */
+void
+ide_board_set_pdc20262_quirk(int board, int on)
+{
+    ide_log("ide_board_set_pdc20262_quirk(%i, %i)\n", board, on);
+
+    if ((ide_boards[board] != NULL) && ide_boards[board]->inited)
+        ide_boards[board]->pdc20262_quirk = on;
+}
+
 static void ide_board_reset(int board);
 
 static void
@@ -4911,11 +4937,34 @@ ide_pc98_init(int board)
     return ide_boards[board];
 }
 
+/* A hardware reset of a PC-98 onboard IDE bank's drives, at power-on or on a
+   restart (hdc_ide_pc9821ap.c): beyond ide_board_reset(), the drives post the
+   power-on diagnostic code (error register 01h), which the IDE BIOS checks
+   before it takes a drive, and drop the geometry and READ/WRITE MULTIPLE
+   block size the last program set. */
 void
 ide_pc98_reset(int board)
 {
-    if ((board >= 0) && (board < 2) && (ide_boards[board] != NULL))
-        ide_board_reset(board);
+    if ((board < 0) || (board >= 2) || (ide_boards[board] == NULL))
+        return;
+
+    ide_board_reset(board);
+
+    for (int d = board << 1; d < ((board << 1) + 2); d++) {
+        ide_t *ide = ide_drives[d];
+
+        if ((ide == NULL) || (ide->type == IDE_NONE) || (ide->type & IDE_SHADOW))
+            continue;
+
+        ide_reset_registers(ide);
+        if (ide->type == IDE_HDD) {
+            ide->cfg_hpc          = ide->hpc;
+            ide->cfg_spt          = ide->spt;
+            ide->params_specified = 0;
+            ide->blocksize        = 0;
+            ide->blockcount       = 0;
+        }
+    }
 }
 
 void
@@ -5350,11 +5399,23 @@ ide_plan(ide_owner_t owners[IDE_BUS_MAX], int mach, const int hdc[], const int s
 
     /* The machine starts first: a chip of its own, then the chipset's IDE on
        the boards the machine has. Some old machines bring theirs up only
-       with the Internal controller selected. */
+       with the Internal controller selected. A non-QUAD machine still has
+       its primary/secondary IDE brought up by its chipset device (e.g. the
+       UMC UM8886AF on the PCChips M919/M915i, which adds its own IDE unit
+       during machine init), so the plan must claim those boards for the
+       machine too; otherwise a PCI IDE card is planned onto the very
+       primary/secondary pair the chipset already owns, and the card's
+       channels end up wired to the onboard drives. */
     if ((m->flags & MACHINE_IDE_QUAD) &&
         (!(m->flags & MACHINE_IDE_INTERNAL) || (hdc[0] == HDC_INTERNAL))) {
         ide_plan_claim(&plan, ide_plan_boards(m->ide_device, 1), m->ide_device, 1, 1);
         for (int board = 0; board < 4; board++) {
+            if (m->flags & (MACHINE_IDE_PRI << board))
+                ide_plan_claim(&plan, 1 << board, NULL, 0, 1);
+        }
+    } else if ((m->flags & MACHINE_IDE_DUAL) &&
+               (!(m->flags & MACHINE_IDE_INTERNAL) || (hdc[0] == HDC_INTERNAL))) {
+        for (int board = 0; board < 2; board++) {
             if (m->flags & (MACHINE_IDE_PRI << board))
                 ide_plan_claim(&plan, 1 << board, NULL, 0, 1);
         }
@@ -5630,7 +5691,7 @@ mcide_close(void *priv)
 }
 
 const device_t ide_isa_device = {
-    .name          = "ISA PC/AT IDE Controller",
+    .name          = "ISA PC/AT IDE controller",
     .internal_name = "ide_isa",
     .flags         = DEVICE_ISA16,
     .local         = 0,
@@ -5646,7 +5707,7 @@ const device_t ide_isa_device = {
 };
 
 const device_t ide_isa_sec_device = {
-    .name          = "ISA PC/AT IDE Controller (Secondary)",
+    .name          = "ISA PC/AT IDE controller (secondary)",
     .internal_name = "ide_isa_sec",
     .flags         = DEVICE_ISA16,
     .local         = 0,
@@ -5662,7 +5723,7 @@ const device_t ide_isa_sec_device = {
 };
 
 const device_t ide_isa_2ch_device = {
-    .name          = "ISA PC/AT IDE Controller (Dual-Channel)",
+    .name          = "ISA PC/AT IDE controller (dual-channel)",
     .internal_name = "ide_isa_2ch",
     .flags         = DEVICE_ISA16,
     .local         = 1,
@@ -5678,7 +5739,7 @@ const device_t ide_isa_2ch_device = {
 };
 
 const device_t ide_vlb_device = {
-    .name          = "VLB IDE Controller",
+    .name          = "VLB IDE controller",
     .internal_name = "ide_vlb",
     .flags         = DEVICE_VLB,
     .local         = 2,
@@ -5694,7 +5755,7 @@ const device_t ide_vlb_device = {
 };
 
 const device_t ide_vlb_sec_device = {
-    .name          = "VLB IDE Controller (Secondary)",
+    .name          = "VLB IDE controller (secondary)",
     .internal_name = "ide_vlb_sec",
     .flags         = DEVICE_VLB,
     .local         = 2,
@@ -5710,7 +5771,7 @@ const device_t ide_vlb_sec_device = {
 };
 
 const device_t ide_vlb_2ch_device = {
-    .name          = "VLB IDE Controller (Dual-Channel)",
+    .name          = "VLB IDE controller (dual-channel)",
     .internal_name = "ide_vlb_2ch",
     .flags         = DEVICE_VLB,
     .local         = 3,
@@ -5726,7 +5787,7 @@ const device_t ide_vlb_2ch_device = {
 };
 
 const device_t ide_pci_device = {
-    .name          = "PCI IDE Controller",
+    .name          = "PCI IDE controller",
     .internal_name = "ide_pci",
     .flags         = DEVICE_PCI,
     .local         = 4,
@@ -5742,7 +5803,7 @@ const device_t ide_pci_device = {
 };
 
 const device_t ide_pci_sec_device = {
-    .name          = "PCI IDE Controller (Secondary)",
+    .name          = "PCI IDE controller (secondary)",
     .internal_name = "ide_pci_sec",
     .flags         = DEVICE_PCI,
     .local         = 4,
@@ -5758,7 +5819,7 @@ const device_t ide_pci_sec_device = {
 };
 
 const device_t ide_pci_2ch_device = {
-    .name          = "PCI IDE Controller (Dual-Channel)",
+    .name          = "PCI IDE controller (dual-channel)",
     .internal_name = "ide_pci_2ch",
     .flags         = DEVICE_PCI,
     .local         = 5,
@@ -5774,7 +5835,7 @@ const device_t ide_pci_2ch_device = {
 };
 
 const device_t mcide_device = {
-    .name          = "MCA McIDE Controller",
+    .name          = "MCA McIDE controller",
     .internal_name = "ide_mcide",
     .flags         = DEVICE_MCA,
     .local         = 1,
@@ -5846,7 +5907,7 @@ static const device_config_t ide_qua_config[] = {
 // clang-format on
 
 const device_t ide_ter_device = {
-    .name          = "Tertiary IDE Controller",
+    .name          = "Tertiary IDE controller",
     .internal_name = "ide_ter",
     .flags         = DEVICE_ISA16,
     .local         = 0,
@@ -5862,7 +5923,7 @@ const device_t ide_ter_device = {
 };
 
 const device_t ide_ter_pnp_device = {
-    .name          = "Tertiary IDE Controller (Plug and Play only)",
+    .name          = "Tertiary IDE controller (Plug and Play only)",
     .internal_name = "ide_ter_pnp",
     .flags         = DEVICE_ISA16,
     .local         = 1,
@@ -5878,7 +5939,7 @@ const device_t ide_ter_pnp_device = {
 };
 
 const device_t ide_qua_device = {
-    .name          = "Quaternary IDE Controller",
+    .name          = "Quaternary IDE controller",
     .internal_name = "ide_qua",
     .flags         = DEVICE_ISA16,
     .local         = 0,
@@ -5894,7 +5955,7 @@ const device_t ide_qua_device = {
 };
 
 const device_t ide_qua_pnp_device = {
-    .name          = "Quaternary IDE Controller (Plug and Play only)",
+    .name          = "Quaternary IDE controller (Plug and Play only)",
     .internal_name = "ide_qua_pnp",
     .flags         = DEVICE_ISA16,
     .local         = 1,
@@ -5910,7 +5971,7 @@ const device_t ide_qua_pnp_device = {
 };
 
 const device_t ide_pci_ter_qua_2ch_device = {
-    .name          = "PCI IDE Controller (Dual-Channel Tertiary/Quaternary)",
+    .name          = "PCI IDE controller (dual-channel tertiary/quaternary)",
     .internal_name = "ide_pci_ter_qua_2ch",
     .flags         = DEVICE_PCI,
     .local         = 0x0d,

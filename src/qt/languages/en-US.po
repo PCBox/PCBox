@@ -55,23 +55,74 @@ msgid_plural "%n breakpoints, linear addresses:"
 msgstr[0] "%n breakpoint, linear addresses:"
 msgstr[1] "%n breakpoints, linear addresses:"
 
-msgid "FM radio"
+msgid "Display output"
 msgstr ""
 
-msgid "Generic"
+msgid "VGA passthrough"
 msgstr ""
 
-msgid "RS-MIDI Sound Module"
+msgid "Separate monitor"
 msgstr ""
 
-msgid "Computer interface"
+msgid "Send &underscore"
 msgstr ""
 
-msgid "Any bit rate"
+msgid "Type an underscore (Shift+RO)"
 msgstr ""
 
-msgid "PC-1 (31250 bps, NEC PC-9800)"
+msgid "%1x"
 msgstr ""
 
-msgid "PC-2 (38400 bps, IBM PC/AT)"
+msgid "&Properties…"
+msgstr ""
+
+msgid "CD-ROM drive properties"
+msgstr ""
+
+msgid "Floppy drive properties"
+msgstr ""
+
+msgid "Hard disk properties"
+msgstr ""
+
+msgid "MD DATA drive properties"
+msgstr ""
+
+msgid "Magneto-optical drive properties"
+msgstr ""
+
+msgid "Removable disk drive properties"
+msgstr ""
+
+msgid "Tape drive properties"
+msgstr ""
+
+msgid "FDC %1"
+msgstr ""
+
+msgid "Add a new CD-ROM drive"
+msgstr ""
+
+msgid "Add a new MD DATA drive"
+msgstr ""
+
+msgid "Add a new floppy drive"
+msgstr ""
+
+msgid "Add a new magneto-optical drive"
+msgstr ""
+
+msgid "Add a new removable disk drive"
+msgstr ""
+
+msgid "Add a new tape drive"
+msgstr ""
+
+msgid "No drives"
+msgstr ""
+
+msgid "No free channels"
+msgstr ""
+
+msgid "Parallel port"
 msgstr ""

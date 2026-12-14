@@ -116,6 +116,7 @@ public:
 
     enum class InstructionGroup : uint8_t
     {
+        SegmentTransfer = 0x1,
         Bitfield = 0x3,
         ModrmEntry = 0xb,
         IncDec = 0xc,
@@ -302,9 +303,6 @@ public:
             cs_clock_ = clocks;
             cs_transfer_pending_ = from_operand;
         }
-        if (index == SS) {
-            deferInterrupt();
-        }
     }
 
     // Return the byte-swapped value of AX
@@ -419,6 +417,10 @@ public:
     // Copy a value to the FLAGS register (with masking for reserved and emulation bits)
     void writeFlags(uint16_t value) {
         r[FLAGS] = (value & (ALU_FLAGS | CONTROL_FLAGS)) | FIXED_FLAGS | (mode_flag_writable_ ? (value & MF) : MF);
+        // POPF with IF set inhibits interrupts through the next instruction.
+        if (instruction_native_ && !extended_opcode_ && opcode == 0x9d && (value & IF)) {
+            deferInterrupt();
+        }
     }
 
     // Return the step size for the direction flag (DF) in the FLAGS register
@@ -667,19 +669,20 @@ public:
             return bool(r[FLAGS] & ZF) == bool(opcode & 1);
         }
 
-        if (interrupt_pending) {
-            return false;
-        }
-
+        bool repeat = true;
         if ((opcode & 0xfe) == 0xa6 || (opcode & 0xfe) == 0xae) {
             if (repeat_prefix_ == 0x64 || repeat_prefix_ == 0x65) {
-                return bool(r[FLAGS] & CF) == (repeat_prefix_ == 0x65);
+                repeat = bool(r[FLAGS] & CF) == (repeat_prefix_ == 0x65);
             }
-
-            return bool(r[FLAGS] & ZF) == (repeat_prefix_ == 0xf3);
+            else {
+                repeat = bool(r[FLAGS] & ZF) == (repeat_prefix_ == 0xf3);
+            }
         }
 
-        return true;
+        // A finished repeat is not interrupted: the instruction must not be
+        // restarted, or it would run one more iteration after the IRET.
+        repeat_finished_ = !repeat;
+        return repeat && !interrupt_pending;
     }
 
     template <bool alu_repeat, bool writeFlags = false>
@@ -1139,6 +1142,7 @@ private:
     bool micro_branch_delay_ = false;
     bool operand_busy_at_e_ = false;
     bool alu_repeat_delay_ = false;
+    bool repeat_finished_ = false;
     unsigned waiting_queue_bytes_ = 0;
     const InstructionInfo* decode_info_ = nullptr;
     bool extended_opcode_ = false, prefetch_suspended_ = false, locked_ = false;
@@ -1263,6 +1267,11 @@ private:
         if (!instruction_native_) {
             configureEmulationOperands();
             return;
+        }
+        // POP segment and both directions of MOV segment inhibit interrupts
+        // through the following instruction, regardless of which segment.
+        if (decode_info_->isGroup(InstructionGroup::SegmentTransfer)) {
+            deferInterrupt();
         }
         op1 = regOperand(decode_info_->accumulator ? 0 : opcode & 7);
         op2 = {Operand::Kind::Segment, uint8_t((opcode >> 3) & 3)};
@@ -1437,17 +1446,15 @@ private:
                 prefetch_suspended_ = true;
                 retireInstruction();
                 return false;
-            case 14: // LOCK (F1 alias, tentative)
+            case 14: // LOCK (F1 alias)
             case 15: // LOCK
                 locked_ = true;
                 break;
         }
 
-        // Provisional two-bit saturation model, pending hardware validation.
-        // Continue decoding prefixes after the restart count reaches its limit.
-        if (prefixCount < 3) {
-            ++prefixCount;
-        }
+        // PFXCNT counts active prefix classes, not prefix bytes. Opcode
+        // escapes do not add a class; repeated prefixes only replace its value.
+        prefixCount = uint8_t(locked_) + uint8_t(repeat_prefix_ != 0) + uint8_t(segment_override_ != 0xff);
 
         return true;
     }
@@ -1461,6 +1468,7 @@ private:
         decode_info_ = nullptr;
         extended_opcode_ = locked_ = vector_access_ = false;
         repeat_prefix_ = prefixCount = 0;
+        repeat_finished_ = false;
         segment_override_ = 0xff;
         default_segment_ = DS;
         endRequested = instructionStarted = false;

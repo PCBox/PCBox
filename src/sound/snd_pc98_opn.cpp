@@ -53,6 +53,7 @@ public:
 
     uint8_t port_a = 0xffu;
     uint8_t port_b = 0x00u;
+    bool    timer_compat = false;
 };
 
 template <typename ChipType>
@@ -145,6 +146,17 @@ public:
                 m_irq_enable = data;
                 data         = (data & 0x7fu) | (m_extended ? 0x80u : 0u);
             }
+        }
+        if (timer_compat && addr == 1u && m_address_port == 0u && m_address_data == 0x27u) {
+            /* YM2608 application manual 2-8-3 (p. 36) and YM2608-LLE keep
+             * overflow flags latched when their enable bits are cleared.
+             * Some PC-98 BIOSes start both timers at POST; Albatross leaves
+             * the old A flag set, then its handler stops B instead of playing
+             * music. This opt-in workaround also resets flags whose enable
+             * bits are clear. It deliberately differs from the documented
+             * chip behavior; the game/machine combinations have not been
+             * verified on real hardware. */
+            data |= (uint8_t) ((~data & 0x0cu) << 2);
         }
         m_chip.write(addr, data);
     }
@@ -478,6 +490,8 @@ pc98_opn_create(pc98_opn_type_t type, uint32_t            clock,
 
     if (type == PC98_OPN_YM2608)
         handle->chip = new pc98_opn_chip<ymfm::ym2608>(clock, irq, priv);
+    else if (type == PC98_OPN_YMF288)
+        handle->chip = new pc98_opn_chip<ymfm::ymf288>(clock, irq, priv);
     else if (type == PC98_OPN_YM3438)
         handle->chip = new pc98_opn_chip<ymfm::ym3438>(clock, irq, priv);
     else
@@ -506,6 +520,13 @@ pc98_opn_reset(pc98_opn_t *chip)
 {
     if (chip && chip->chip)
         chip->chip->reset();
+}
+
+void
+pc98_opn_set_timer_compat(pc98_opn_t *chip, int enabled)
+{
+    if (chip && chip->chip)
+        chip->chip->timer_compat = enabled != 0;
 }
 
 uint8_t

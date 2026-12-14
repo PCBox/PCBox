@@ -6,9 +6,8 @@
  *
  *          This file is part of the 86Box distribution.
  *
- *          Stubs shared by the S3 tests, for what vid_s3.c calls from
- *          code the tests never run: the device init and close, and the
- *          RAMDACs and clock chips the cards add.
+ *          Stubs shared by the S3 tests for device setup and teardown,
+ *          RAMDACs and clock chips.
  *
  *          The Linux linker drops that code with --gc-sections, and its
  *          references with it. The Windows linker reports them anyway.
@@ -39,13 +38,18 @@ uint8_t      edatlookup[4][4];
 dbcs_font_t *fontdatksc5601;
 dbcs_font_t *fontdatksc5601_user;
 
+static monitor_t test_monitor;
+monitor_t       *video_monitor_pending = &test_monitor;
+
 const device_t att490_ramdac_device     = { 0 };
 const device_t att491_ramdac_device     = { 0 };
 const device_t att492_ramdac_device     = { 0 };
 const device_t att498_ramdac_device     = { 0 };
+const device_t bt481_ramdac_device      = { 0 };
 const device_t bt485_ramdac_device      = { 0 };
 const device_t ch9204_device            = { 0 };
 const device_t gendac_ramdac_device     = { 0 };
+const device_t ibm_rgb525_ramdac_device = { 0 };
 const device_t ibm_rgb528_ramdac_device = { 0 };
 const device_t mu9c1880_ramdac_device   = { 0 };
 const device_t nmc93cxx_device          = { 0 };
@@ -73,6 +77,13 @@ void
 scenic_mx2_reset(scenic_mx2_t *dev)
 {
     abort();
+}
+
+void
+scenic_mx2_set_isa_irq(scenic_mx2_t *dev, int isa_irq)
+{
+    (void) dev;
+    (void) isa_irq;
 }
 
 uint32_t
@@ -131,6 +142,7 @@ int svga_init(const device_t *info, svga_t *svga, void *priv, int memsize,
               void (*hwcursor_draw)(struct svga_t *svga, int displine),
               void (*overlay_draw)(struct svga_t *svga, int displine))
 {
+    svga->monitor     = video_monitor_pending;
     svga->priv        = priv;
     svga->vram        = calloc(1, memsize);
     svga->changedvram = calloc(1, memsize >> 12);
@@ -140,7 +152,17 @@ int svga_init(const device_t *info, svga_t *svga, void *priv, int memsize,
     return 0;
 }
 void video_clamp_vram(uint64_t bios_flags, int *vram) { }
-void video_inform_monitor(int type, const video_timings_t *ptr, int monitor_index) { }
+uint32_t video_timing_generation = 1;
+void video_timing_update(video_timing_t *timing) { timing->generation = video_timing_generation; }
+void video_inform_card(video_timing_t *timing, const video_timings_t *desc, int type, monitor_t *monitor)
+{
+    if (timing) {
+        timing->desc       = desc;
+        timing->generation = video_timing_generation;
+    }
+    (void) type;
+    (void) monitor;
+}
 
 int rom_init(rom_t *rom, const char *fn, uint32_t address, int size, int mask, int file_offset, uint32_t flags) { abort(); }
 void thread_destroy_event(event_t *arg) { abort(); }
@@ -149,11 +171,23 @@ void i2c_gpio_close(void *dev_handle) { abort(); }
 void ddc_close(void *eeprom) { abort(); }
 void svga_close(svga_t *svga) { abort(); }
 void svga_set_override(svga_t *svga, int val) { svga->override = val; }
+int video_set_override(int val) { abort(); }
+void video_force_resize_set_monitor(uint8_t res, monitor_t *monitor) { abort(); }
+void bt481_ramdac_out(uint16_t addr, int rs2, uint8_t val, void *priv, svga_t *svga) { abort(); }
+uint8_t bt481_ramdac_in(uint16_t addr, int rs2, void *priv, svga_t *svga) { abort(); }
+void bt481_recalctimings(void *priv, svga_t *svga) { abort(); }
+void bt481_ramdac_set_6_8(void *priv, svga_t *svga, int high) { abort(); }
 uint8_t *svga_debug_ptr_common(uint32_t addr, uint8_t linear, int write, svga_t *svga) { abort(); }
 
 float ch9204_getclock(int clock, void *priv) { abort(); }
 float ibm_rgb528_getclock(int clock, void *priv) { abort(); }
 void ibm_rgb528_hwcursor_draw(svga_t *svga, int displine) { abort(); }
+
+const device_t pc98_wsn_sound_device     = { 0 };
+const device_t pc98_wsn_pcm_sound_device = { 0 };
+void pc98_wsn_snd_set_ctrl(void *priv, uint8_t fm, uint8_t id, uint8_t pcm) { (void) priv; (void) fm; (void) id; (void) pcm; }
+int pc98_gfx_mode(void) { return 0; }
+void pc98_gfx_mode_listen(void (*changed)(void *priv), void *priv) { (void) changed; (void) priv; }
 void ibm_rgb528_ramdac_set_ref_clock(void *priv, svga_t *svga, float ref_clock) { abort(); }
 float sdac_getclock(int clock, void *priv) { abort(); }
 void sdac_set_ref_clock(void *priv, float ref_clock) { abort(); }

@@ -14,6 +14,7 @@
  *          Copyright 2021-2022 Cacodemon345
  *          Copyright 2021 Joakim L. Gilje
  */
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 
@@ -21,10 +22,14 @@ extern "C" {
 #include <86box/86box.h>
 #include <86box/hdd.h>
 #include <86box/hdd_audio.h>
+#include <86box/qcow2.h>
 }
 
 #include <QStandardItemModel>
 #include <QSignalBlocker>
+#include <QFont>
+#include <QHash>
+#include <QHeaderView>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLineEdit>
@@ -35,9 +40,14 @@ extern "C" {
 #include "qt_harddiskdialog.hpp"
 
 #include "qt_settingsharddisks.hpp"
+#include <QStringBuilder>
+#include <QGridLayout>
+#include <QCheckBox>
 #include "ui_qt_settingsharddisks.h"
 
 #include "qt_harddrive_common.hpp"
+#include "qt_drive_list.hpp"
+#include "qt_drivetreeview.hpp"
 #include "qt_settings_bus_tracking.hpp"
 #include "qt_preferences.hpp"
 #include "qt_defs.hpp"
@@ -46,15 +56,32 @@ extern "C" {
 const int ColumnBus       = 0;
 const int ColumnFilename  = 1;
 const int ColumnGeometry  = 2;
-const int ColumnSpeed     = 3;
+const int ColumnSize      = 3;
+const int ColumnSpeed     = 4;
 
-const int DataBus                = Qt::UserRole;
-const int DataBusChannel         = Qt::UserRole + 1;
+const int DataBus                = DriveTreeView::DataBus;
+const int DataBusChannel         = DriveTreeView::DataChannel;
 const int DataBusPrevious        = Qt::UserRole + 2;
 const int DataBusChannelPrevious = Qt::UserRole + 3;
 const int DataCustomVendor        = Qt::UserRole + 4;
 const int DataCustomModel         = Qt::UserRole + 5;
 const int DataCustomVersion       = Qt::UserRole + 6;
+const int DataSafeWrites          = Qt::UserRole + 7; /* ColumnBus */
+const int DataQcow2DataFile       = Qt::UserRole + 8; /* ColumnFilename */
+const int DataParent              = Qt::UserRole + 9; /* ColumnFilename */
+/**
+ * @name Drive data on ColumnBus
+ * The image geometry and the rest kept with the drive.
+ * @{
+ */
+const int DataTracks              = Qt::UserRole + 10;
+const int DataHeads               = Qt::UserRole + 11;
+const int DataSectors             = Qt::UserRole + 12;
+const int DataAudio               = Qt::UserRole + 13;
+const int DataBlockSize           = Qt::UserRole + 14;
+/** @} */
+/** @brief The drive's index in hdd[]; a new drive takes the lowest free one. */
+const int DataSlot                = DriveTreeView::DataSlot;
 
 QIcon hard_disk_icon;
 
@@ -64,12 +91,6 @@ genericHDD(uint32_t bus, uint32_t speed)
     return (bus == HDD_BUS_IDE || bus == HDD_BUS_ATAPI || bus == HDD_BUS_SCSI || bus == HDD_BUS_LPT) &&
            hdd_preset_is_generic(speed);
 }
-
-uint64_t               ic[HDD_NUM] = { 0 };
-uint64_t               ih[HDD_NUM] = { 0 };
-uint64_t               is[HDD_NUM] = { 0 };
-uint64_t               ia[HDD_NUM] = { 0 };
-uint64_t               ib[HDD_NUM] = { 0 };
 
 #if 0
 static void
@@ -91,22 +112,22 @@ normalize_hd_list()
 }
 #endif
 
-static QString
-busChannelName(uint8_t bus, uint8_t channel)
-{
-    if ((bus == HDD_BUS_LPT) && (channel != CHANNEL_NONE))
-        return QString("LPT%1 (%2)").arg((channel & 3) + 1).arg(Harddrives::lptBridgeName(channel >> 2));
-
-    return Harddrives::BusChannelName(bus, channel);
-}
-
+/**
+ * @brief Names a drive's channel without its owner.
+ *
+ * The controller, or the bridge on a parallel port, is named on the group
+ * row instead.
+ */
 static QString
 busChannelName(const QModelIndex &idx)
 {
-    return busChannelName(idx.data(DataBus).toUInt(), idx.data(DataBusChannel).toUInt());
+    return Harddrives::channelName(idx.data(DataBus).toUInt(), idx.data(DataBusChannel).toUInt());
 }
 
-/* The channel of the list: on bus LPT the port and, above it, the bridge. */
+/**
+ * @brief The channel as the list has it: on bus LPT, the port and, above
+ *        it, the bridge.
+ */
 static uint8_t
 listChannel(const hard_disk_t *hd)
 {
@@ -116,17 +137,22 @@ listChannel(const hard_disk_t *hd)
     return hd->channel;
 }
 
+/**
+ * @brief Adds a drive's row at the end, outside the groups, until regroup().
+ *
+ * @param priv The drive, a hard_disk_t.
+ * @param slot Its index in hdd[].
+ */
 void
-SettingsHarddisks::addRow(QAbstractItemModel *model, void *priv)
+SettingsHarddisks::addRow(void *priv, int slot)
 {
     const QString userPath = usr_path;
-    int           row      = model->rowCount();
     hard_disk_t  *hd       = (hard_disk_t *) priv;
 
-    model->insertRow(row);
-
-    auto    busIndex = model->index(row, ColumnBus);
-    QString busName  = busChannelName(hd->bus_type, listChannel(hd));
+    auto    busIndex = ui->treeView->addDrive(slot);
+    int     row      = busIndex.row();
+    auto    parent   = busIndex.parent();
+    QString busName  = Harddrives::channelName(hd->bus_type, listChannel(hd));
     model->setData(busIndex, busName);
     model->setData(busIndex, hard_disk_icon, Qt::DecorationRole);
     model->setData(busIndex, hd->bus_type, DataBus);
@@ -134,7 +160,7 @@ SettingsHarddisks::addRow(QAbstractItemModel *model, void *priv)
     model->setData(busIndex, listChannel(hd), DataBusChannel);
     model->setData(busIndex, listChannel(hd), DataBusChannelPrevious);
     Harddrives::busTrackClass->device_track(1, DEV_HDD, hd->bus_type, hd->channel);
-    auto    filenameIndex = model->index(row, ColumnFilename);
+    auto    filenameIndex = model->index(row, ColumnFilename, parent);
     QString fileName      = hd->fn;
     if (fileName.startsWith(userPath, Qt::CaseInsensitive))
         model->setData(filenameIndex, fileName.mid(userPath.size()));
@@ -142,12 +168,22 @@ SettingsHarddisks::addRow(QAbstractItemModel *model, void *priv)
         model->setData(filenameIndex, fileName);
 
     model->setData(filenameIndex, fileName, Qt::UserRole);
+    model->setData(filenameIndex, fileName, Qt::ToolTipRole);
+    model->setData(filenameIndex, QString::fromUtf8(hd->qcow2_data_file), DataQcow2DataFile);
+    model->setData(filenameIndex, QString::fromUtf8(hd->vhd_parent), DataParent);
+    model->setData(busIndex, hd->safe_writes ? 1 : 0, DataSafeWrites);
+    {
+        /* For QCOW2 images: format, clusters and the backing chain. */
+        char description[2048];
+        if (hdd_image_describe(hd->fn, description, sizeof(description)))
+            model->setData(filenameIndex, QString(fileName % QStringLiteral("\n") % QString::fromUtf8(description)), Qt::ToolTipRole);
+    }
 
-    ic[row] = hd->tracks;
-    ih[row] = hd->hpc;
-    is[row] = hd->spt;
-    ia[row] = hd->audio_profile;
-    ib[row] = hd->vhd_blocksize;
+    model->setData(busIndex, hd->tracks, DataTracks);
+    model->setData(busIndex, hd->hpc, DataHeads);
+    model->setData(busIndex, hd->spt, DataSectors);
+    model->setData(busIndex, hd->audio_profile, DataAudio);
+    model->setData(busIndex, hd->vhd_blocksize, DataBlockSize);
     uint64_t sector_size = 512u;
     if (hd->bus_type == HDD_BUS_SASI) {
         hdd_image_info_t info = {};
@@ -160,15 +196,40 @@ SettingsHarddisks::addRow(QAbstractItemModel *model, void *priv)
     const uint64_t shownMiB = (hd->bus_type == HDD_BUS_SASI && sector_size == 256u)
         ? ((bytes + 0xfffffu) >> 20)
         : (bytes >> 20);
-    QString strGeometry = QString("%1, %2, %3 (%4 %5)").arg(hd->tracks).arg(hd->hpc).arg(hd->spt).arg(shownMiB).arg(tr("MiB"));
-    model->setData(model->index(row, ColumnGeometry), strGeometry);
-    auto speedIndex = model->index(row, ColumnSpeed);
+    QString strGeometry = QString("%1/%2/%3").arg(hd->tracks).arg(hd->hpc).arg(hd->spt);
+    model->setData(model->index(row, ColumnGeometry, parent), strGeometry);
+    model->setData(model->index(row, ColumnSize, parent), QString("%1 %2").arg(shownMiB).arg(tr("MiB")));
+    model->setData(model->index(row, ColumnSize, parent), QVariant(Qt::AlignRight | Qt::AlignVCenter), Qt::TextAlignmentRole);
+    auto speedIndex = model->index(row, ColumnSpeed, parent);
     model->setData(speedIndex, QObject::tr(hdd_preset_getname(hd->speed_preset)));
     model->setData(speedIndex, hd->speed_preset, Qt::UserRole);
     model->setData(speedIndex, QString::fromUtf8(hd->custom_vendor), DataCustomVendor);
     model->setData(speedIndex, QString::fromUtf8(hd->custom_model), DataCustomModel);
     model->setData(speedIndex, QString::fromUtf8(hd->custom_version), DataCustomVersion);
-   
+}
+
+/** @brief The current drive at ColumnBus, or an invalid index. */
+QModelIndex
+SettingsHarddisks::currentDisk() const
+{
+    return ui->treeView->currentDrive();
+}
+
+/** @brief The drives at ColumnBus in the order shown. */
+QList<QModelIndex>
+SettingsHarddisks::disks() const
+{
+    return ui->treeView->drives();
+}
+
+/** @brief Enables New and Existing while there is room for another drive. */
+void
+SettingsHarddisks::updateAddButtons()
+{
+    const bool room = disks().size() < HDD_NUM;
+
+    ui->pushButtonNew->setEnabled(room);
+    ui->pushButtonExisting->setEnabled(room);
 }
 
 SettingsHarddisks::SettingsHarddisks(QWidget *parent)
@@ -182,37 +243,62 @@ SettingsHarddisks::SettingsHarddisks(QWidget *parent)
 
     hard_disk_icon = QIcon(":/settings/qt/icons/hard_disk.ico");
 
-    QAbstractItemModel *model = new QStandardItemModel(0, 4, this);
-    model->setHeaderData(ColumnBus, Qt::Horizontal, tr("Bus"));
+    model = new QStandardItemModel(0, 5, this);
+    model->setHeaderData(ColumnBus, Qt::Horizontal, tr("Channel"));
     model->setHeaderData(ColumnFilename, Qt::Horizontal, tr("File"));
     model->setHeaderData(ColumnGeometry, Qt::Horizontal, tr("Geometry"));
+    model->setHeaderData(ColumnSize, Qt::Horizontal, tr("Size"));
     model->setHeaderData(ColumnSpeed, Qt::Horizontal, tr("Model"));
     ui->treeView->setModel(model);
+    ui->treeView->header()->setStretchLastSection(false);
+    ui->treeView->header()->setSectionResizeMode(ColumnFilename, QHeaderView::Stretch);
+
+    ui->pushButtonConfigure->setIcon(QIcon(":/settings/qt/icons/settings.ico"));
+    ui->horizontalLayout_2->insertStretch(2);
+    Harddrives::setupDriveView(ui->treeView, ui->hdControls, ui->horizontalLayout_2, ui->pushButtonRemove,
+                               [this](int) {
+                                   return [this] {
+                                       onTableRowChanged(currentDisk());
+                                       emit driveChannelChanged();
+                                   };
+                               }, DEV_HDD, ui->pushButtonNew, ui->pushButtonExisting);
 
     org_rows = 0;
     for (int i = 0; i < HDD_NUM; i++) {
         if (hdd[i].bus_type > 0) {
-            addRow(model, &hdd[i]);
+            addRow(&hdd[i], i);
             org_rows++;
         }
     }
-    if (model->rowCount() == HDD_NUM) {
-        ui->pushButtonNew->setEnabled(false);
-        ui->pushButtonExisting->setEnabled(false);
-    }
+    ui->treeView->regroup();
+    updateAddButtons();
     for (int i = 0; i < model->columnCount(); i++)
         ui->treeView->resizeColumnToContents(i);
 
-    auto *tableSelectionModel = ui->treeView->selectionModel();
-    connect(tableSelectionModel, &QItemSelectionModel::currentRowChanged, this, &SettingsHarddisks::onTableRowChanged);
+    /* Offered only in builds whose sync points wait for the host disk;
+       otherwise it would protect nothing. A setting already stored is
+       kept, and applies, either way. */
+    checkBoxSafeWrites = new QCheckBox(tr("Safe writes (QCOW2): order every write on the host disk; slower"), ui->hdControls);
+    checkBoxSafeWrites->setToolTip(tr("Keeps the image consistent if the host crashes or loses power, and makes the guest's cache flushes wait until its data is on the host disk."));
+    checkBoxSafeWrites->setHidden(true);
+    if (auto *grid = qobject_cast<QGridLayout *>(ui->hdControls->layout()))
+        grid->addWidget(checkBoxSafeWrites, grid->rowCount(), 0, 1, grid->columnCount());
+    connect(checkBoxSafeWrites, &QCheckBox::toggled, this, [this](bool checked) {
+        auto idx = currentDisk();
+        if (idx.isValid())
+            model->setData(idx.siblingAtColumn(ColumnBus), checked ? 1 : 0, DataSafeWrites);
+    });
+
+    connect(ui->treeView, &DriveTreeView::currentDriveChanged, this, &SettingsHarddisks::onTableRowChanged);
     onTableRowChanged(QModelIndex());
 
     Harddrives::populateBuses(ui->comboBoxBus->model());
     
     on_comboBoxBus_currentIndexChanged(0);
 
-    if (model->rowCount() > 0)
-        ui->treeView->setCurrentIndex(model->index(0, 0));
+    const auto all = disks();
+    if (!all.isEmpty())
+        ui->treeView->setCurrentIndex(all.first());
 }
 
 SettingsHarddisks::~SettingsHarddisks()
@@ -225,23 +311,28 @@ SettingsHarddisks::~SettingsHarddisks()
 int
 SettingsHarddisks::changed()
 {
-    int has_changed = 0;
+    int  has_changed = 0;
+    auto list        = disks();
 
-    auto *model = ui->treeView->model();
-    int   rows  = model->rowCount();
+    has_changed |= (list.size() != org_rows);
 
-    has_changed |= (rows != org_rows);
+    /* Compare each drive with its slot in hdd[], wherever it is shown now. */
+    for (const auto &idx : list) {
+        const int i = idx.data(DataSlot).toInt();
+        if ((i < 0) || (i >= HDD_NUM)) {
+            has_changed = 1;
+            continue;
+        }
 
-    for (int i = 0; i < rows; ++i) {
-        auto idx             = model->index(i, ColumnBus);
         has_changed |= (hdd[i].bus_type      != idx.data(DataBus).toUInt());
         has_changed |= (listChannel(&hdd[i]) != idx.data(DataBusChannel).toUInt());
-        has_changed |= (hdd[i].tracks        != ic[i]);
-        has_changed |= (hdd[i].hpc           != ih[i]);
-        has_changed |= (hdd[i].spt           != is[i]);
+        has_changed |= (hdd[i].tracks        != idx.data(DataTracks).toUInt());
+        has_changed |= (hdd[i].hpc           != idx.data(DataHeads).toUInt());
+        has_changed |= (hdd[i].spt           != idx.data(DataSectors).toUInt());
         has_changed |= (hdd[i].speed_preset  != idx.siblingAtColumn(ColumnSpeed).data(Qt::UserRole).toUInt());
-        has_changed |= (hdd[i].audio_profile != ia[i]);
-        has_changed |= (hdd[i].vhd_blocksize != ib[i]);
+        has_changed |= (hdd[i].audio_profile != idx.data(DataAudio).toUInt());
+        has_changed |= (hdd[i].vhd_blocksize != idx.data(DataBlockSize).toUInt());
+        has_changed |= (hdd[i].safe_writes   != idx.data(DataSafeWrites).toUInt());
         has_changed |= (QString::fromUtf8(hdd[i].custom_vendor) != idx.siblingAtColumn(ColumnSpeed).data(DataCustomVendor).toString());
         has_changed |= (QString::fromUtf8(hdd[i].custom_model) != idx.siblingAtColumn(ColumnSpeed).data(DataCustomModel).toString());
         has_changed |= (QString::fromUtf8(hdd[i].custom_version) != idx.siblingAtColumn(ColumnSpeed).data(DataCustomVersion).toString());
@@ -266,22 +357,28 @@ SettingsHarddisks::save(int soft)
 
     memset(hdd, 0, sizeof(hdd));
 
-    auto *model = ui->treeView->model();
-    int   rows  = model->rowCount();
-    for (int i = 0; i < rows; ++i) {
-        auto idx             = model->index(i, ColumnBus);
-        Harddrives::storeConnection(hdd[i], idx.data(DataBus).toUInt(), idx.data(DataBusChannel).toUInt());
+    /* By slot, so that the grouping does not renumber the drives. */
+    for (const auto &idx : disks()) {
+        const int i = idx.data(DataSlot).toInt();
+        if ((i < 0) || (i >= HDD_NUM))
+            continue;
+        hdd[i].bus_type      = idx.data(DataBus).toUInt();
         hdd[i].channel       = idx.data(DataBusChannel).toUInt();
+        /* hdd[] has no "no channel": a drive that found no free channel on
+           its bus takes the first, which another drive holds, as a drive
+           left on its old channel number did before. */
+        if (hdd[i].channel == CHANNEL_NONE)
+            hdd[i].channel = 0;
         if (hdd[i].bus_type == HDD_BUS_LPT) {
             hdd[i].lpt_bridge = hdd[i].channel >> 2;
             hdd[i].channel &= 3;
         }
-        hdd[i].tracks        = ic[i];
-        hdd[i].hpc           = ih[i];
-        hdd[i].spt           = is[i];
+        hdd[i].tracks        = idx.data(DataTracks).toUInt();
+        hdd[i].hpc           = idx.data(DataHeads).toUInt();
+        hdd[i].spt           = idx.data(DataSectors).toUInt();
         hdd[i].speed_preset  = idx.siblingAtColumn(ColumnSpeed).data(Qt::UserRole).toUInt();
-        hdd[i].audio_profile = ia[i];
-        hdd[i].vhd_blocksize = ib[i];
+        hdd[i].audio_profile = idx.data(DataAudio).toUInt();
+        hdd[i].vhd_blocksize = idx.data(DataBlockSize).toUInt();
         QByteArray customVendor = idx.siblingAtColumn(ColumnSpeed).data(DataCustomVendor).toString().toUtf8();
         QByteArray customModel = idx.siblingAtColumn(ColumnSpeed).data(DataCustomModel).toString().toUtf8();
         QByteArray customVersion = idx.siblingAtColumn(ColumnSpeed).data(DataCustomVersion).toString().toUtf8();
@@ -291,39 +388,43 @@ SettingsHarddisks::save(int soft)
 
         QByteArray fileName  = idx.siblingAtColumn(ColumnFilename).data(Qt::UserRole).toString().toUtf8();
         strncpy(hdd[i].fn, fileName.data(), sizeof(hdd[i].fn) - 1);
+        QByteArray dataFile = idx.siblingAtColumn(ColumnFilename).data(DataQcow2DataFile).toString().toUtf8();
+        strncpy(hdd[i].qcow2_data_file, dataFile.data(), sizeof(hdd[i].qcow2_data_file) - 1);
+        QByteArray parent = idx.siblingAtColumn(ColumnFilename).data(DataParent).toString().toUtf8();
+        strncpy(hdd[i].vhd_parent, parent.data(), sizeof(hdd[i].vhd_parent) - 1);
+        hdd[i].safe_writes = idx.data(DataSafeWrites).toUInt() ? 1 : 0;
         hdd[i].priv = nullptr;
     }
 }
 
-/* The machine, disk controllers and sound cards chosen on other pages
-   decide who has each IDE channel: bring the names up to date. */
+/**
+ * @brief Brings the groups and channel names up to date.
+ *
+ * The machine, disk controllers and sound cards chosen on other pages
+ * decide who owns each channel.
+ */
 void
 SettingsHarddisks::showEvent(QShowEvent *event)
 {
-    /* As Harddrives::refreshBusNames(), with the bridge of a disk on LPT. */
-    auto *model = ui->treeView->model();
-    for (int row = 0; row < model->rowCount(); row++) {
-        const auto idx = model->index(row, ColumnBus);
-
-        model->setData(idx, busChannelName(idx));
-
+    ui->treeView->regroup();
+    for (const auto &idx : disks()) {
         if (idx.data(DataBus).toUInt() == HDD_BUS_SCSI) {
             const int      rowChannel  = idx.data(DataBusChannel).toInt();
             const char    *ctrl        = Harddrives::scsiBusOwnerInternalName(rowChannel);
-            auto           speedIdx    = model->index(row, ColumnSpeed);
+            auto           speedIdx    = idx.siblingAtColumn(ColumnSpeed);
             const uint32_t rowSpeed    = speedIdx.data(Qt::UserRole).toUInt();
             const uint32_t resolved    = static_cast<uint32_t>(hdd_preset_resolve_for_scsi_controller(static_cast<int>(rowSpeed), ctrl));
             if (resolved != rowSpeed) {
                 model->setData(speedIdx, resolved, Qt::UserRole);
                 model->setData(speedIdx, QObject::tr(hdd_preset_getname(resolved)));
-                ia[row] = 0;
+                model->setData(idx, 0, DataAudio);
                 ui->treeView->resizeColumnToContents(ColumnSpeed);
             }
         }
     }
     reloadBusChannels();
 
-    const auto cur = ui->treeView->selectionModel()->currentIndex();
+    const auto cur = currentDisk();
     if (cur.isValid()) {
         const uint32_t curBus     = cur.siblingAtColumn(ColumnBus).data(DataBus).toUInt();
         const int      curChannel = cur.siblingAtColumn(ColumnBus).data(DataBusChannel).toInt();
@@ -331,7 +432,7 @@ SettingsHarddisks::showEvent(QShowEvent *event)
         repopulateSpeeds(static_cast<int>(curBus), curChannel, curSpeed, false);
 
         auto *audioModel = ui->comboBoxAudio->model();
-        auto  match      = audioModel->match(audioModel->index(0, 0), Qt::UserRole, static_cast<uint32_t>(ia[cur.row()]));
+        auto  match      = audioModel->match(audioModel->index(0, 0), Qt::UserRole, cur.siblingAtColumn(ColumnBus).data(DataAudio).toUInt());
         if (!match.isEmpty())
             ui->comboBoxAudio->setCurrentIndex(match.first().row());
     }
@@ -358,14 +459,15 @@ SettingsHarddisks::on_comboBoxBus_currentIndexChanged(int index)
     if (index < 0)
         return;
 
-    auto idx = ui->treeView->selectionModel()->currentIndex();
+    auto idx = currentDisk();
     if (idx.isValid()) {
-        auto *model = ui->treeView->model();
-        auto  col   = idx.siblingAtColumn(ColumnBus);
-        model->setData(col, ui->comboBoxBus->currentData(Qt::UserRole), DataBus);
-        model->setData(col, busChannelName(col), Qt::DisplayRole);
+        auto col = idx.siblingAtColumn(ColumnBus);
         /* The drive gives up its channel on the old bus, and has none on the
-           new one until a channel is picked below. */
+           new one until a channel is picked below, or at all if none is
+           free. */
+        model->setData(col, ui->comboBoxBus->currentData(Qt::UserRole), DataBus);
+        model->setData(col, CHANNEL_NONE, DataBusChannel);
+        model->setData(col, busChannelName(col), Qt::DisplayRole);
         const uint8_t prevChannel = model->data(col, DataBusChannelPrevious).toUInt();
         if (prevChannel != CHANNEL_NONE)
             Harddrives::busTrackClass->device_track(0, DEV_HDD, model->data(col, DataBusPrevious).toInt(), prevChannel);
@@ -412,6 +514,8 @@ SettingsHarddisks::on_comboBoxBus_currentIndexChanged(int index)
             break;
     }
 
+    if (chanIdx == CHANNEL_NONE)
+        chanIdx = -1;
     ui->comboBoxChannel->setCurrentIndex(chanIdx);
     if (chanIdx < 0) {
         const int      curBus      = ui->comboBoxBus->currentData().toInt();
@@ -419,6 +523,9 @@ SettingsHarddisks::on_comboBoxBus_currentIndexChanged(int index)
                                                    : ui->comboBoxSpeed->currentData(Qt::UserRole).toUInt();
         repopulateSpeeds(curBus, -1, curRowSpeed, true);
     }
+    /* On another bus, the drive may be another controller's. */
+    if (idx.isValid())
+        ui->treeView->regroup();
     ui->treeView->resizeColumnToContents(ColumnBus);
 }
 
@@ -430,11 +537,10 @@ SettingsHarddisks::on_comboBoxChannel_currentIndexChanged(int index)
 
     const int curBus     = ui->comboBoxBus->currentData().toInt();
     const int curChannel = ui->comboBoxChannel->currentData(Qt::UserRole).toInt();
-    auto      idx        = ui->treeView->selectionModel()->currentIndex();
+    auto      idx        = currentDisk();
     uint32_t  curSpeed   = ui->comboBoxSpeed->currentData(Qt::UserRole).toUInt();
     if (idx.isValid()) {
-        auto *model = ui->treeView->model();
-        auto  col   = idx.siblingAtColumn(ColumnBus);
+        auto col = idx.siblingAtColumn(ColumnBus);
         model->setData(col, ui->comboBoxChannel->currentData(Qt::UserRole), DataBusChannel);
         model->setData(col, busChannelName(col), Qt::DisplayRole);
         /* The drive holds one channel at a time: the one it had, if any,
@@ -446,8 +552,9 @@ SettingsHarddisks::on_comboBoxChannel_currentIndexChanged(int index)
         if (channel != CHANNEL_NONE)
             Harddrives::busTrackClass->device_track(1, DEV_HDD, model->data(col, DataBus).toInt(), channel);
         model->setData(col, ui->comboBoxChannel->currentData(Qt::UserRole), DataBusChannelPrevious);
-        ui->treeView->resizeColumnToContents(ColumnBus);
         curSpeed = idx.siblingAtColumn(ColumnSpeed).data(Qt::UserRole).toUInt();
+        ui->treeView->regroup();
+        ui->treeView->resizeColumnToContents(ColumnBus);
         emit driveChannelChanged();
     }
     repopulateSpeeds(curBus, curChannel, curSpeed, true);
@@ -480,27 +587,26 @@ SettingsHarddisks::on_comboBoxSpeed_currentIndexChanged(int index)
     if (index < 0)
         return;
 
-    auto idx = ui->treeView->selectionModel()->currentIndex();
+    auto idx = currentDisk();
     if (idx.isValid()) {
-        auto *model = ui->treeView->model();
-        auto  col   = idx.siblingAtColumn(ColumnSpeed);
+        auto col = idx.siblingAtColumn(ColumnSpeed);
         model->setData(col, ui->comboBoxSpeed->currentData(Qt::UserRole), Qt::UserRole);
         model->setData(col, QObject::tr(hdd_preset_getname(ui->comboBoxSpeed->currentData(Qt::UserRole).toUInt())));
-        
+
         /* Reset audio profile to None when speed/model changes */
-        ia[idx.row()] = 0;
+        model->setData(idx.siblingAtColumn(ColumnBus), 0, DataAudio);
         ui->treeView->resizeColumnToContents(ColumnSpeed);
     }
     
     /* Repopulate audio profiles based on the selected speed preset's RPM */
     populateAudioProfiles();
-    onTableRowChanged(ui->treeView->selectionModel()->currentIndex());
+    onTableRowChanged(currentDisk());
 }
 
 void
 SettingsHarddisks::on_pushButtonConfigure_clicked()
 {
-    auto idx = ui->treeView->selectionModel()->currentIndex();
+    auto idx = currentDisk();
     if (!idx.isValid())
         return;
 
@@ -519,14 +625,14 @@ SettingsHarddisks::on_pushButtonConfigure_clicked()
     auto *vendor = new QLineEdit(forceNec ? QStringLiteral("NEC")
                                           : idx.siblingAtColumn(ColumnSpeed).data(DataCustomVendor).toString(),
                                  &dialog);
-    auto *model = new QLineEdit(idx.siblingAtColumn(ColumnSpeed).data(DataCustomModel).toString(), &dialog);
+    auto *product = new QLineEdit(idx.siblingAtColumn(ColumnSpeed).data(DataCustomModel).toString(), &dialog);
     auto *version = new QLineEdit(idx.siblingAtColumn(ColumnSpeed).data(DataCustomVersion).toString(), &dialog);
     vendor->setMaxLength(8);
     vendor->setEnabled(!forceNec);
-    model->setMaxLength(40);
+    product->setMaxLength(40);
     version->setMaxLength(4);
     layout->addRow(tr("Brand:"), vendor);
-    layout->addRow(tr("Model:"), model);
+    layout->addRow(tr("Model:"), product);
     layout->addRow(tr("Revision:"), version);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     layout->addRow(buttons);
@@ -534,10 +640,10 @@ SettingsHarddisks::on_pushButtonConfigure_clicked()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     if (dialog.exec() == QDialog::Accepted) {
-        auto *speedColumn = ui->treeView->model();
-        speedColumn->setData(idx.siblingAtColumn(ColumnSpeed), forceNec ? QStringLiteral("NEC") : vendor->text(), DataCustomVendor);
-        speedColumn->setData(idx.siblingAtColumn(ColumnSpeed), model->text(), DataCustomModel);
-        speedColumn->setData(idx.siblingAtColumn(ColumnSpeed), version->text(), DataCustomVersion);
+        const auto col = idx.siblingAtColumn(ColumnSpeed);
+        model->setData(col, forceNec ? QStringLiteral("NEC") : vendor->text(), DataCustomVendor);
+        model->setData(col, product->text(), DataCustomModel);
+        model->setData(col, version->text(), DataCustomVersion);
     }
 }
 
@@ -548,20 +654,19 @@ SettingsHarddisks::repopulateSpeeds(int bus, int channel, uint32_t preferredSpee
         const QSignalBlocker blocker(ui->comboBoxSpeed);
         Harddrives::populateSpeeds(ui->comboBoxSpeed->model(), scSpeed, bus, channel);
 
-        auto *model = ui->comboBoxSpeed->model();
-        auto  match = model->match(model->index(0, 0), Qt::UserRole, preferredSpeed);
+        auto *speeds = ui->comboBoxSpeed->model();
+        auto  match  = speeds->match(speeds->index(0, 0), Qt::UserRole, preferredSpeed);
         ui->comboBoxSpeed->setCurrentIndex(match.isEmpty() ? 0 : match.first().row());
     }
 
     const uint32_t resolvedSpeed = ui->comboBoxSpeed->currentData(Qt::UserRole).toUInt();
     if (updateSelectedRow) {
-        auto idx = ui->treeView->selectionModel()->currentIndex();
+        auto idx = currentDisk();
         if (idx.isValid() && (resolvedSpeed != preferredSpeed)) {
-            auto *model = ui->treeView->model();
-            auto  col   = idx.siblingAtColumn(ColumnSpeed);
+            auto col = idx.siblingAtColumn(ColumnSpeed);
             model->setData(col, resolvedSpeed, Qt::UserRole);
             model->setData(col, QObject::tr(hdd_preset_getname(resolvedSpeed)));
-            ia[idx.row()] = 0;
+            model->setData(idx.siblingAtColumn(ColumnBus), 0, DataAudio);
             ui->treeView->resizeColumnToContents(ColumnSpeed);
         }
     }
@@ -600,19 +705,23 @@ SettingsHarddisks::on_comboBoxAudio_currentIndexChanged(int index)
     if (index < 0)
         return;
 
-    auto idx = ui->treeView->selectionModel()->currentIndex();
+    auto idx = currentDisk();
 
     if (idx.isValid())
-        ia[idx.row()] = ui->comboBoxAudio->currentData(Qt::UserRole).toInt();
+        model->setData(idx.siblingAtColumn(ColumnBus), ui->comboBoxAudio->currentData(Qt::UserRole).toUInt(), DataAudio);
 }
 
 void
-SettingsHarddisks::onTableRowChanged(const QModelIndex &current)
+SettingsHarddisks::onTableRowChanged(const QModelIndex &currentRow)
 {
-    const QSignalBlocker busBlocker(ui->comboBoxBus);
-    const QSignalBlocker channelBlocker(ui->comboBoxChannel);
-    const QSignalBlocker speedBlocker(ui->comboBoxSpeed);
-    const QSignalBlocker audioBlocker(ui->comboBoxAudio);
+    /* Moving the rows about in regroup() changes nothing. */
+    if (ui->treeView->isRegrouping())
+        return;
+
+    /* A group row counts as no drive. */
+    const QModelIndex current = (currentRow.isValid() && !currentRow.siblingAtColumn(ColumnBus).data(DriveTreeView::DataGroup).toBool())
+        ? currentRow : QModelIndex();
+
     bool hidden = !current.isValid();
     ui->labelBus->setHidden(hidden);
     ui->labelChannel->setHidden(hidden);
@@ -624,21 +733,32 @@ SettingsHarddisks::onTableRowChanged(const QModelIndex &current)
     ui->comboBoxAudio->setHidden(hidden);
     ui->pushButtonConfigure->setHidden(hidden);
 
+    {
+        const QByteArray fn = current.siblingAtColumn(ColumnFilename).data(Qt::UserRole).toString().toUtf8();
+        QSignalBlocker   blocker(checkBoxSafeWrites);
+        checkBoxSafeWrites->setHidden(hidden || !qcow2_syncs_to_disk() || !image_is_qcow2(fn.constData(), 0));
+        checkBoxSafeWrites->setChecked(current.siblingAtColumn(ColumnBus).data(DataSafeWrites).toUInt() != 0);
+    }
+
     uint32_t bus        = current.siblingAtColumn(ColumnBus).data(DataBus).toUInt();
     uint32_t busChannel = current.siblingAtColumn(ColumnBus).data(DataBusChannel).toUInt();
     uint32_t speed      = current.siblingAtColumn(ColumnSpeed).data(Qt::UserRole).toUInt();
-    uint32_t audio      = hidden ? -1 : ia[current.row()];
+    uint32_t audio      = hidden ? -1 : current.siblingAtColumn(ColumnBus).data(DataAudio).toUInt();
     ui->pushButtonConfigure->setHidden(hidden ||
                                        (bus != HDD_BUS_IDE && bus != HDD_BUS_ATAPI && bus != HDD_BUS_SCSI &&
                                         bus != HDD_BUS_LPT));
 
-    const int busIndex = ui->comboBoxBus->findData(bus);
-    if (busIndex >= 0)
-        ui->comboBoxBus->setCurrentIndex(busIndex);
-
-    const int channelIndex = ui->comboBoxChannel->findData(busChannel);
-    if (channelIndex >= 0)
-        ui->comboBoxChannel->setCurrentIndex(channelIndex);
+    {
+        /* Only show the drive's bus and channel: the handlers would move it
+           to another channel. A drive with no channel shows none. */
+        const QSignalBlocker busBlocker(ui->comboBoxBus);
+        const QSignalBlocker channelBlocker(ui->comboBoxChannel);
+        const int            busIndex = ui->comboBoxBus->findData(bus);
+        if (busIndex >= 0)
+            ui->comboBoxBus->setCurrentIndex(busIndex);
+        Harddrives::populateBusChannels(ui->comboBoxChannel->model(), ui->comboBoxBus->currentData().toInt(), Harddrives::busTrackClass, Harddrives::LptBridgesHdd);
+        ui->comboBoxChannel->setCurrentIndex(ui->comboBoxChannel->findData(busChannel));
+    }
 
     if (!hidden)
         repopulateSpeeds(static_cast<int>(bus), static_cast<int>(busChannel), speed, true);
@@ -672,13 +792,14 @@ SettingsHarddisks::addDriveFromDialog(Ui::SettingsHarddisks *ui, const HarddiskD
     strncpy(hd.fn, fn.data(), sizeof(hd.fn) - 1);
     hd.speed_preset = dlg.speed();
 
-    addRow(ui->treeView->model(), &hd);
-    for (int i = 0; i < ui->treeView->model()->columnCount(); i++)
+    const int slot = ui->treeView->freeSlot(HDD_NUM);
+    if (slot < 0)
+        return;
+    addRow(&hd, slot);
+    ui->treeView->regroup();
+    for (int i = 0; i < model->columnCount(); i++)
         ui->treeView->resizeColumnToContents(i);
-    if (ui->treeView->model()->rowCount() == HDD_NUM) {
-        ui->pushButtonNew->setEnabled(false);
-        ui->pushButtonExisting->setEnabled(false);
-    }
+    updateAddButtons();
 }
 
 void
@@ -705,71 +826,20 @@ SettingsHarddisks::on_pushButtonExisting_clicked()
     }
 }
 
-bool
-SettingsHarddisks::addDrive(bool existing, int bus, int channel, const std::function<void()> &makeRoom)
-{
-    HarddiskDialog dialog(existing, this);
-
-    if (auto *cbox = dialog.findChild<QComboBox *>("comboBoxBus"); (cbox != nullptr) && (cbox->findData(bus) >= 0))
-        cbox->setCurrentIndex(cbox->findData(bus));
-    if (auto *cbox = dialog.findChild<QComboBox *>("comboBoxChannel"); (cbox != nullptr) && (cbox->findData(channel) >= 0))
-        cbox->setCurrentIndex(cbox->findData(channel));
-
-    if (dialog.exec() != QDialog::Accepted)
-        return false;
-
-    /* What was on the channel goes only now, once the new disk is chosen. */
-    if (makeRoom)
-        makeRoom();
-    addDriveFromDialog(ui, dialog);
-    reloadBusChannels();
-
-    return true;
-}
-
-bool
-SettingsHarddisks::selectDrive(int bus, int channel)
-{
-    auto *model = ui->treeView->model();
-
-    for (int row = 0; row < model->rowCount(); row++) {
-        const auto idx = model->index(row, ColumnBus);
-        if ((model->data(idx, DataBus).toInt() == bus) && (model->data(idx, DataBusChannel).toInt() == channel)) {
-            ui->treeView->setCurrentIndex(idx);
-            return true;
-        }
-    }
-
-    return false;
-}
-
-void
-SettingsHarddisks::removeDrive(int bus, int channel)
-{
-    if (selectDrive(bus, channel))
-        on_pushButtonRemove_clicked();
-}
-
 void
 SettingsHarddisks::on_pushButtonRemove_clicked()
 {
-    auto idx = ui->treeView->selectionModel()->currentIndex();
+    auto idx = currentDisk();
     if (!idx.isValid())
         return;
 
-    auto      *model = ui->treeView->model();
-    const auto col   = idx.siblingAtColumn(ColumnBus);
+    const auto    col     = idx.siblingAtColumn(ColumnBus);
     const uint8_t channel = model->data(col, DataBusChannelPrevious).toUInt();
     if (channel != CHANNEL_NONE)
         Harddrives::busTrackClass->device_track(0, DEV_HDD, model->data(col, DataBus).toInt(), channel);
-    ic[idx.row()] = 0;
-    ih[idx.row()] = 0;
-    is[idx.row()] = 0;
-    ia[idx.row()] = 0;
-    ib[idx.row()] = 0;
-    model->removeRow(idx.row());
-    ui->pushButtonNew->setEnabled(true);
-    ui->pushButtonExisting->setEnabled(true);
-    for (int i = 0; i < ui->treeView->model()->columnCount(); i++)
+
+    ui->treeView->removeDrive(col);
+    updateAddButtons();
+    for (int i = 0; i < model->columnCount(); i++)
         ui->treeView->resizeColumnToContents(i);
 }

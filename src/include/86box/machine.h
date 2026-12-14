@@ -584,11 +584,16 @@ enum {
 extern void            machine_common_init(const machine_t *);
 extern int             machine_pc9801vx_init(const machine_t *);
 extern int             machine_pc9801bx4_init(const machine_t *);
+extern int             machine_pc9821xe10_init(const machine_t *);
+extern int             machine_pc98_com_available(int m, int port);
+extern int             machine_pc98_has_kbd_leds(int m);
 extern int             machine_pc9821ap2_init(const machine_t *);
 extern int             machine_pc9801da_init(const machine_t *);
 #ifdef EMU_DEVICE_H
 extern const device_t pc9801vx_device;
 extern const device_t pc9801bx4_device;
+extern const device_t pc9821xe10_device;
+extern const device_t pc9821ap2_device;
 extern const device_t pc9801da_device;
 #endif
 extern void            machine_common_init_ex(const machine_t *, uint32_t flags);
@@ -950,6 +955,7 @@ extern int             machine_at_valuepoint433_init(const machine_t *);
 /* VLSI 82C480 */
 extern int             machine_at_monsoon_init(const machine_t *);
 extern int             machine_at_martin_init(const machine_t *);
+extern int             machine_at_martin_scsi_init(const machine_t *);
 
 /* VLSI 82C486 */
 extern int             machine_at_sensation2_init(const machine_t *);
@@ -1076,6 +1082,7 @@ extern int             machine_at_ecs486_init(const machine_t *);
 extern int             machine_at_actionpc2600_init(const machine_t *);
 extern int             machine_at_actiontower8400_init(const machine_t *);
 extern int             machine_at_m919_init(const machine_t *);
+extern int             machine_at_m915i_init(const machine_t *);
 extern int             machine_at_spc7700plw_init(const machine_t *);
 #ifdef EMU_DEVICE_H
 extern const device_t  hot433a_device;

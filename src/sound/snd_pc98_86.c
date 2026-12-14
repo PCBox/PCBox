@@ -91,6 +91,7 @@ typedef struct pc98_86_t {
     const int  *clock_pcm;
     rom_t      *bios;
     int         has_rom;
+    int         enabled;
 
     uint8_t *adpcm_rom;
 
@@ -105,7 +106,9 @@ typedef struct pc98_86_t {
     uint8_t  joy_alias_dir;
     uint8_t  joy_alias_select;
     int      fm_irq;
-    int      pcm_irq;
+    int      pcm_irq;  /* A468h bit 4 readback: a FIFO interrupt occurred */
+    int      pcm_line; /* the FIFO interrupt output, until acknowledged */
+    int      pcm_req;  /* a FIFO write armed the next PCM interrupt */
 
     uint8_t id_mask;
     uint8_t vol[8];
@@ -127,6 +130,9 @@ typedef struct pc98_86_t {
     int        initialised;
     double     dac_period_us;
 } pc98_86_t;
+
+static pc98_86_t *pc98_86_internal;
+static int        pc98_86_internal_enabled = 1;
 
 /*
  * YM2608 PSG Port A bits 7:6 reflect PC-9801-86 SW3/SW4.
@@ -168,7 +174,7 @@ static const int pc98_86_dac_div[8] = { 36, 48, 72, 96, 144, 192, 288, 384 };
 static void
 pc98_86_update_irq(pc98_86_t *dev)
 {
-    const int level = (dev->fm_irq || (dev->pcm_irq && (dev->pcm_ctrl & PC98_86_CTL_IRQE))) ? 1 : 0;
+    const int level = dev->enabled && (dev->fm_irq || (dev->pcm_line && (dev->pcm_ctrl & PC98_86_CTL_IRQE))) ? 1 : 0;
 
     if (level == dev->irq_state)
         return;
@@ -185,7 +191,7 @@ pc98_86_fm_irq(void *priv, int level)
 {
     pc98_86_t *dev = (pc98_86_t *) priv;
 
-    dev->fm_irq = level;
+    dev->fm_irq = dev->enabled ? level : 0;
     pc98_86_update_irq(dev);
 }
 
@@ -300,10 +306,13 @@ pc98_86_dac_tick(void *priv)
         pc98_86_dac_transfer(dev);
     }
 
-    /* Keep the request latched until acknowledged. Repeated DAC ticks
-     * below the threshold must not manufacture new interrupt edges. */
-    if (!dev->pcm_irq && (dev->count < dev->irq_rate) && (dev->pcm_ctrl & PC98_86_CTL_IRQE)) {
-        dev->pcm_irq = 1;
+    /* As in NP2kai (pcm86_oa46c, pcm86_cb), one FIFO write arms one
+     * request, raised when the FIFO drains below the threshold. A FIFO
+     * that just stays low must not re-raise it after every acknowledge. */
+    if (dev->pcm_req && !dev->pcm_line && (dev->count < dev->irq_rate) && (dev->pcm_ctrl & PC98_86_CTL_IRQE)) {
+        dev->pcm_req  = 0;
+        dev->pcm_irq  = 1;
+        dev->pcm_line = 1;
         pc98_86_update_irq(dev);
     }
 }
@@ -315,6 +324,8 @@ pc98_86_set_rate(pc98_86_t *dev, uint8_t ctrl)
 
     dev->dac_period_us = 1000000.0 / hz;
     timer_stop(&dev->dac_timer);
+    if (!dev->enabled)
+        return;
     timer_on_auto(&dev->dac_timer, dev->dac_period_us);
     sound_source_set_rate(dev->src_pcm, hz);
 }
@@ -352,7 +363,7 @@ pc98_86_joystick_alias_in(uint16_t port, void *priv)
     pc98_86_t     *dev   = (pc98_86_t *) priv;
     const uint32_t index = (uint32_t) ((port - 0x0188u) >> 1);
 
-    if (port & 1u)
+    if (!dev->enabled || (port & 1u))
         return 0xffu;
 
     if ((index == 1u) && (dev->joy_alias_addr == 0x0eu)) {
@@ -370,7 +381,7 @@ pc98_86_joystick_alias_out(uint16_t port, uint8_t val, void *priv)
     pc98_86_t     *dev   = (pc98_86_t *) priv;
     const uint32_t index = (uint32_t) ((port - 0x0188u) >> 1);
 
-    if (port & 1u)
+    if (!dev->enabled || (port & 1u))
         return;
 
     if (index == 0u) {
@@ -388,6 +399,8 @@ pc98_86_opna_in(uint16_t port, void *priv)
 {
     pc98_86_t     *dev   = (pc98_86_t *) priv;
     uint8_t        val   = 0xFF;
+    if (!dev->enabled)
+        return 0xffu;
     const uint32_t index = (uint32_t) ((port - dev->base) >> 1);
     if (port & 1u)
         return 0xffu;
@@ -415,6 +428,8 @@ pc98_86_opna_out(uint16_t port, uint8_t val, void *priv)
 {
     pc98_86_t     *dev   = (pc98_86_t *) priv;
     const uint32_t index = (uint32_t) ((port - dev->base) >> 1);
+    if (!dev->enabled)
+        return;
     if (port & 1u)
         return;
     if ((index >= 2u) && !(dev->id_mask & 1u))
@@ -435,13 +450,21 @@ pc98_86_pcm_in(uint16_t port, void *priv)
 {
     pc98_86_t *dev = (pc98_86_t *) priv;
 
+    if (!dev->enabled)
+        return 0xffu;
+
     switch (port) {
         case 0xa460u:
             /*
              * Board ID.  Bit 4 reflects the port base, and the low two bits
              * read back the OPNA mask register.  4x means "PC-9801-86 at
-             * 188h", which is what drivers look for.
+             * 188h", which is what drivers look for.  On the PC-9801BX4 and
+             * PC-9821Xe10 the built-in sound's ID takes the port while it is
+             * on (A460h reads 73h with an -86 board fitted), so stay off the
+             * bus then.
              */
+            if (pc98_pcm_internal_claims_port(0xa460u))
+                return 0xffu;
             return (uint8_t) (0x40u | ((dev->base == 0x0288u) ? 0x10u : 0x00u) | dev->id_mask);
 
         case 0xa466u:
@@ -480,6 +503,9 @@ pc98_86_pcm_out(uint16_t port, uint8_t val, void *priv)
 {
     pc98_86_t *dev = (pc98_86_t *) priv;
 
+    if (!dev->enabled)
+        return;
+
     switch (port) {
         case 0xa460u:
             if ((dev->id_mask ^ val) & 1u)
@@ -507,8 +533,14 @@ pc98_86_pcm_out(uint16_t port, uint8_t val, void *priv)
             if ((val & PC98_86_CTL_RST) && !(dev->pcm_ctrl & PC98_86_CTL_RST))
                 dev->head = dev->tail = dev->count = 0u;
 
+            /* Writing bit 4 low clears the flag. Disabling the interrupt
+             * also acknowledges the request: the OS/2 Warp driver's handler
+             * writes 94h then B4h with bit 4 high and sends EOI with
+             * interrupts enabled, so re-enabling must not raise it again. */
             if (!(val & PC98_86_CTL_IRQC))
-                dev->pcm_irq = 0;
+                dev->pcm_irq = dev->pcm_line = 0;
+            if (!(val & PC98_86_CTL_IRQE))
+                dev->pcm_line = 0;
 
             dev->initialised = 1;
             dev->pcm_ctrl    = (uint8_t) (val & ~PC98_86_CTL_IRQC);
@@ -535,7 +567,17 @@ pc98_86_pcm_out(uint16_t port, uint8_t val, void *priv)
                 dev->fifo[dev->head] = val;
                 dev->head            = (dev->head + 1u) % PC98_86_FIFO_SIZE;
                 dev->count++;
+                /* The flag also latches when writes fill the FIFO up to the
+                 * threshold. Policenauts' driver clears it, refills, and
+                 * polls bit 4 to learn the FIFO is past the threshold again;
+                 * without this it times out and reinitialises the board with
+                 * interrupts off for ~36 ms per interrupt. Only the flag is
+                 * set, not the interrupt line: the driver clears the flag
+                 * after its refill, and other drivers get no extra interrupt. */
+                if ((dev->count == dev->irq_rate) && (dev->pcm_ctrl & PC98_86_CTL_IRQE))
+                    dev->pcm_irq = 1;
             }
+            dev->pcm_req = 1;
             break;
 
         case 0xa66eu:
@@ -553,6 +595,10 @@ pc98_86_get_buffer(int32_t *buffer, uint16_t len, void *priv)
 {
     pc98_86_t *dev = (pc98_86_t *) priv;
 
+    if (!dev->enabled) {
+        memset(buffer, 0, (size_t) len * 2u * sizeof(*buffer));
+        return;
+    }
     pc98_opn_generate(dev->opn, buffer, len);
 }
 
@@ -561,6 +607,11 @@ pc98_86_get_pcm_buffer(int32_t *buffer, uint16_t len, void *priv)
 {
     pc98_86_t *dev = (pc98_86_t *) priv;
 
+    if (!dev->enabled) {
+        memset(buffer, 0, (size_t) len * 2u * sizeof(*buffer));
+        dev->pcm_buffer_pos = 0;
+        return;
+    }
     pc98_86_pcm_update(dev, len);
 
     const uint32_t frames = (len < SOUNDBUFLEN) ? len : SOUNDBUFLEN;
@@ -624,21 +675,48 @@ pc98_86_reset(void *priv)
     dev->joy_alias_addr     = 0u;
     dev->joy_alias_dir      = 0u;
     dev->joy_alias_select   = 0u;
-    dev->fm_irq = dev->pcm_irq = 0;
+    dev->fm_irq = dev->pcm_irq = dev->pcm_line = dev->pcm_req = 0;
     memset(dev->vol, 0x0f, sizeof(dev->vol));
 
     pc98_86_update_irq(dev);
     pc98_86_set_rate(dev, 0u);
 }
 
+void
+pc98_86_set_internal_enabled(int enable)
+{
+    pc98_86_t *dev = pc98_86_internal;
+
+    enable = enable ? 1 : 0;
+    pc98_86_internal_enabled = enable;
+    if (!dev || (dev->enabled == enable))
+        return;
+
+    dev->enabled = enable;
+    if (enable) {
+        pc98_86_reset(dev);
+        return;
+    }
+
+    timer_stop(&dev->dac_timer);
+    dev->fm_irq = dev->pcm_irq = dev->pcm_line = dev->pcm_req = 0;
+    dev->head = dev->tail = dev->count = 0u;
+    dev->dac_l = dev->dac_r = 0;
+    memset(dev->pcm_buffer, 0, sizeof(dev->pcm_buffer));
+    dev->pcm_buffer_pos = 0;
+    pc98_86_update_irq(dev);
+}
+
 static void *
 pc98_86_init(const device_t *info)
 {
     const int  onboard = info->local == PC98_86_ONBOARD;
+    const int  enabled = onboard ? pc98_86_internal_enabled : 1;
     pc98_86_t *dev = (pc98_86_t *) calloc(1, sizeof(pc98_86_t));
 
     if (!dev)
         return NULL;
+    dev->enabled = enabled;
 
     /* A-Mate onboard sound uses 188h and INT5. */
     dev->base    = (!onboard && device_get_config_int("base")) ? 0x0288u : 0x0188u;
@@ -650,6 +728,7 @@ pc98_86_init(const device_t *info)
         free(dev);
         return NULL;
     }
+    pc98_opn_set_timer_compat(dev->opn, device_get_config_int("timer_compat"));
 
     dev->src_fm = sound_source_add_stream(I_NORMAL, pc98_86_get_buffer, dev);
     sound_source_set_label(dev->src_fm, "FM");
@@ -664,6 +743,8 @@ pc98_86_init(const device_t *info)
         pclog("[PC98] 86: unable to allocate optional ADPCM-B memory\n");
 
     pc98_86_load_adpcm_rom(dev);
+    if (onboard)
+        pc98_86_internal = dev;
 
     if (!onboard && device_get_config_int("rom")) {
         char bios_path[PC98_ROM_PATH_MAX];
@@ -721,6 +802,10 @@ pc98_86_close(void *priv)
 
     if (!dev)
         return;
+    if (pc98_86_internal == dev) {
+        pc98_86_internal         = NULL;
+        pc98_86_internal_enabled = 1;
+    }
 
     timer_disable(&dev->dac_timer);
 
@@ -816,6 +901,17 @@ static const device_config_t pc98_86_config[] = {
         .selection      = { { 0 } },
         .bios           = { { 0 } }
     },
+    {
+        .name        = "",
+        .description = "Compatibility",
+        .type        = CONFIG_ADVANCED
+    },
+    {
+        .name        = "timer_compat",
+        .description = "OPN timer flag compatibility",
+        .type        = CONFIG_BINARY,
+        .default_int = 0
+    },
     { .name = "", .description = "", .type = CONFIG_END }
     // clang-format on
 };
@@ -834,12 +930,28 @@ const device_t pc98_86_device = {
     .config        = pc98_86_config
 };
 
+static const device_config_t pc98_86_internal_config[] = {
+    {
+        .name        = "",
+        .description = "Compatibility",
+        .type        = CONFIG_ADVANCED
+    },
+    {
+        .name        = "timer_compat",
+        .description = "OPN timer flag compatibility",
+        .type        = CONFIG_BINARY,
+        .default_int = 0
+    },
+    { .name = "", .description = "", .type = CONFIG_END }
+};
+
 const device_t pc98_86_internal_device = {
-    .name          = "NEC PC-9821 onboard sound",
+    .name          = "NEC PC-9821 (Yamaha YM2608)",
     .internal_name = "pc9821_sound",
     .flags         = DEVICE_ONBOARD | DEVICE_CBUS,
     .local         = PC98_86_ONBOARD,
     .init          = pc98_86_init,
     .close         = pc98_86_close,
-    .reset         = pc98_86_reset
+    .reset         = pc98_86_reset,
+    .config        = pc98_86_internal_config
 };

@@ -49,6 +49,7 @@ extern "C" {
 #include <86box/ini.h>
 #include <86box/config.h>
 #include <86box/device.h>
+#include <86box/vid_pc98_wab.h>
 #include <86box/machine.h>
 #include <86box/mouse.h>
 #include <86box/midi_rtmidi.h>
@@ -62,6 +63,7 @@ extern "C" {
 }
 
 #include "qt_filefield.hpp"
+#include "qt_elidingcombobox.hpp"
 #include "qt_models_common.hpp"
 #include "qt_util.hpp"
 #include "qt_preferences.hpp"
@@ -398,7 +400,15 @@ DeviceConfig::ProcessConfig(void *dc, const void *c, const bool is_dep)
             case CONFIG_HEX16:
             case CONFIG_HEX20:
                 {
-                    auto *cbox = new QComboBox();
+                    QComboBox *cbox;
+                    if (device_context->dev == &pc98_wab_device && !strcmp(config->name, "model")) {
+                        cbox = new ElidingComboBox();
+                        cbox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+                        cbox->setMinimumContentsLength(20);
+                        cbox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+                    } else {
+                        cbox = new QComboBox();
+                    }
                     cbox->setObjectName(config->name);
                     cbox->setMaxVisibleItems(30);
                     auto *model        = cbox->model();
@@ -723,7 +733,50 @@ DeviceConfig::ConfigureDevice(const _device_ *device, int instance, Settings *se
         line->setFrameShape(QFrame::HLine);
         line->setFrameShadow(QFrame::Sunken);
         dc.ui->formLayout->insertRow(1, line);
-        dc.setFixedSize(dc.minimumSizeHint());
+        if (device == &pc98_wab_device) {
+            dc.setFixedWidth(qMin(640, util::screenOfWidget(&dc)->availableGeometry().width()));
+            auto *model = dc.findChild<QComboBox *>("model");
+            if (!pc98_wab_supports_a2(settings ? settings->currentMachine() : machine)) {
+                if (model->currentData().toInt() == PC98_WAB_A2)
+                    model->setCurrentIndex(model->findData(PC98_WAB_B3));
+                model->removeItem(model->findData(PC98_WAB_A2));
+            }
+            auto *window = dc.findChild<QComboBox *>("vram_addr");
+            auto *label = dc.ui->formLayout->labelForField(window);
+            auto *mbo_d = dc.findChild<QCheckBox *>("wsn_v_mbo_d");
+            auto *mbo_d_label = dc.ui->formLayout->labelForField(mbo_d);
+            auto *sro_f = dc.findChild<QCheckBox *>("wsn_v_sro_f");
+            auto *sro_f_label = dc.ui->formLayout->labelForField(sro_f);
+            const auto setRowVisible = [&dc](QWidget *field, QWidget *field_label, bool visible) {
+                if (!field)
+                    return;
+                if (visible && dc.ui->formLayout->indexOf(field) < 0)
+                    dc.ui->formLayout->addRow(field_label, field);
+                else if (!visible && dc.ui->formLayout->indexOf(field) >= 0) {
+                    const auto row = dc.ui->formLayout->takeRow(field);
+                    delete row.labelItem;
+                    delete row.fieldItem;
+                }
+                field->setVisible(visible);
+                if (field_label)
+                    field_label->setVisible(visible);
+            };
+            const auto updateWindow = [&dc, model, window, label, mbo_d, mbo_d_label, sro_f, sro_f_label, setRowVisible] {
+                const int cur = model->currentData().toInt();
+                const bool is_b3 = cur == PC98_WAB_B3;
+                const bool is_wsn_v = (cur == PC98_WAB_MELCO_WSN_V2) || (cur == PC98_WAB_MELCO_WSN_V4);
+                setRowVisible(window, label, is_b3);
+                setRowVisible(mbo_d, mbo_d_label, is_wsn_v);
+                setRowVisible(sro_f, sro_f_label, is_wsn_v);
+                dc.ui->formLayout->activate();
+                dc.ui->verticalLayout->activate();
+                dc.setFixedSize(dc.width(), dc.minimumSizeHint().height());
+            };
+            connect(model, QOverload<int>::of(&QComboBox::currentIndexChanged), &dc, updateWindow);
+            updateWindow();
+        } else {
+            dc.setFixedSize(dc.minimumSizeHint());
+        }
     }
 
     if (dc.exec() == QDialog::Accepted) {

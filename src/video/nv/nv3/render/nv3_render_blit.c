@@ -213,7 +213,7 @@ nv3_render_image_word(uint32_t addr, uint32_t val)
                     break;
             }
             if (changed)
-                nv3->nvbase.svga.changedvram[a >> 12] = changeframecount;
+                nv3->nvbase.svga.changedvram[a >> 12] = nv3->nvbase.svga.monitor->mon_changeframecount;
         }
 
         if (++rx == f->w) {

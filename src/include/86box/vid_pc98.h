@@ -98,6 +98,11 @@ typedef struct pc98_video_t {
     uint8_t video_ff[8];
     uint8_t ex_video_ff[0x80];
     uint8_t gfx_ff;
+    uint8_t border_color;     /* 006Ch border/overscan color */
+    uint8_t mon_freq_6e;      /* 006Eh 15/24 kHz select (VX/DA) */
+    uint8_t ext_attr_ff[0x20];/* 006Eh extended attribute F/Fs (Ap2/BX4/Xe10) */
+    uint8_t ruled_line_color; /* 00A7h ruled-line color (Ap2/BX4/Xe10) */
+    uint8_t dpms_ctrl;        /* 09A2h DPMS HSYNC/VSYNC mask (Ap2/BX4/Xe10) */
 
     uint8_t *ipl_rom; /* optional, owned by caller unless load helper used */
     size_t   ipl_size;
@@ -145,6 +150,30 @@ pc98_video_digital_color(const pc98_video_t *v, unsigned pen)
     return (v->palette[reg_for_pen[pen & 3u]] >> shift) & 7u;
 }
 
+static inline uint16_t
+pc98_text_kanji_code(uint16_t tw)
+{
+    return (uint16_t) (((tw & 0x7fu) << 8) | ((tw >> 8) & 0x7fu));
+}
+
+static inline uint8_t
+pc98_text_glyph_row(const pc98_video_t *v, uint16_t tw, unsigned line, unsigned right, unsigned lr)
+{
+    if (tw & 0xff00u) {
+        const uint16_t code = pc98_text_kanji_code(tw);
+        /* Kanji row zero is blank. Its addresses overlap the ANK banks
+         * in font_rom, so neither half may fetch an ANK glyph here. */
+        if (code < 0x100u)
+            return 0;
+        return v->font_rom[((uint32_t) code << 5) + ((line & 15u) << 1) + (right & 1u)];
+    }
+
+    /* FONTSEL=0 doubles 8x8 scanlines vertically when LR >= 16. */
+    if (v->video_ff[3])
+        return v->font_rom[0x800u + tw * 16u + (line & 15u)];
+    return v->font_rom[tw * 8u + ((lr >= 16u) ? ((line >> 1) & 7u) : (line & 7u))];
+}
+
 /* Planar GVRAM access through GRCG/EGC. word_off is 0..0x3fff. */
 uint16_t pc98_gvram_read16(pc98_video_t *v, unsigned plane, uint16_t word_off, uint16_t mem_mask);
 void     pc98_gvram_write16(pc98_video_t *v, unsigned plane, uint16_t word_off, uint16_t data, uint16_t mem_mask);
@@ -189,15 +218,19 @@ int pc98_video_text_screen(uint8_t *chars, uint8_t *attrs, int max_cols, int max
 extern const device_t pc9801_video_device;
 extern const device_t pc9821ap2_video_device;
 extern const device_t pc9801bx4_video_device;
+extern const device_t pc9821xe10_video_device;
 extern const device_t pc9801da_video_device;
 extern int            pc9801_video_firmware_available(void);
 extern int            pc9801_video_firmware_available_for_model(pc98_model_t model);
 pc98_video_t         *pc9801_video_get_core(void *priv);
 pc98_model_t          pc9801_video_get_model(void *priv);
+/* Persist and apply Ap2 memory-switch changes after SETUP/reset. */
+void pc9801_video_memsw_commit(void *priv);
 /* Any write at motherboard port 64h rearms the next CRTV interrupt. */
 void pc9801_video_vrtc_reset(void *priv);
 /* Port 09A8h scan-rate select: bit 0 set for 31.47 kHz, clear for 24.83 kHz. */
 void pc9801_video_set_display_freq(void *priv, uint8_t freq);
+void pc9801_video_set_cg_backup(void *priv, int select);
 #endif
 
 #ifdef __cplusplus

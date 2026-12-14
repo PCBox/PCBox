@@ -139,6 +139,7 @@ typedef struct m24_kbd_t {
 } m24_kbd_t;
 
 typedef struct m19_vid_t {
+    struct monitor_t *monitor;
     ogc_t       ogc;
     colorplus_t colorplus;
     int         mode;
@@ -1913,6 +1914,7 @@ m24_kbd_init(m24_kbd_t *kbd)
     }
 
     keyboard_set_table((kbd->id == 0x01) ? scancode_olivetti_m24_deluxe : scancode_olivetti_m240);
+    keyboard_set_soft_layout(KBD_SOFT_OLIVETTI);
     keyboard_set_is_amstrad(0);
 }
 
@@ -2010,6 +2012,9 @@ m19_vid_speed_changed(void *priv)
 static void
 m19_vid_init(m19_vid_t *vid)
 {
+    vid->monitor = video_monitor_pending;
+    vid->ogc.cga.monitor = vid->monitor;
+    vid->colorplus.cga.monitor = vid->monitor;
     device_context(&m19_vid_device);
 
 #if 0
@@ -2017,7 +2022,7 @@ m19_vid_init(m19_vid_t *vid)
 #endif
     vid->mode = OLIVETTI_OGC_MODE;
 
-    video_inform(VIDEO_FLAG_TYPE_CGA, &timing_m19_vid);
+    video_inform_card(NULL, &timing_m19_vid, VIDEO_FLAG_TYPE_CGA, vid->monitor);
 
 #if 0
     display_type = device_get_config_int("display_type");
@@ -2037,9 +2042,9 @@ m19_vid_init(m19_vid_t *vid)
 #endif
 
     vid->ogc.cga.rgb_type = device_get_config_int("rgb_type");
-    if (&(cga_palette) != NULL)
-        cga_palette           = (vid->ogc.cga.rgb_type << 1);
-    cgapal_rebuild();
+    if (&(*vid->monitor->mon_cga_palette) != NULL)
+        *vid->monitor->mon_cga_palette           = (vid->ogc.cga.rgb_type << 1);
+    cgapal_rebuild_monitor(vid->monitor);
     ogc_mdaattr_rebuild();
 
     /* color display */

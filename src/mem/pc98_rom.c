@@ -18,6 +18,11 @@
 
 #include <86box/mem.h>
 #include <86box/86box.h>
+#include <86box/device.h>
+#include <86box/ini.h>
+#include <86box/config.h>
+#include <86box/machine.h>
+#include <86box/pc98_log.h>
 #include <86box/pc98_rom.h>
 #include <86box/rom.h>
 #include <86box/vid_pc98.h>
@@ -66,10 +71,6 @@ pc98_rom_find(const char *const *candidates, char *out, size_t out_len,
 #define PC98_IPL_PATH      "roms/machines/pc9801vx/ipl.rom"
 #define PC98_ITF_PATH      "roms/machines/pc9801vx/itf.rom"
 #define PC98_BIOS_PATH     "roms/machines/pc9801vx/bios.rom"
-#define PC98_VX_YLL01_PATH "roms/machines/pc9801vx/nec_d27c256d-15_cpu_extboard_yll01.bin"
-#define PC98_VX_YLL02_PATH "roms/machines/pc9801vx/nec_d27c256d-15_cpu_extboard_yll02.bin"
-#define PC98_VX_YLL03_PATH "roms/machines/pc9801vx/nec_d27c256d-15_cpu_extboard_yll03.bin"
-#define PC98_VX_YLL04_PATH "roms/machines/pc9801vx/nec_d27c256d-15_cpu_extboard_yll04.bin"
 #define PC98_DA_HRC01_PATH "roms/machines/pc9801da/hrc01.bin"
 #define PC98_DA_HRC02_PATH "roms/machines/pc9801da/hrc02.bin"
 
@@ -203,7 +204,7 @@ pc98_da_ipl_load(void)
         if (pc98_rom_has_size(*p, PC98_DA_IPL_SIZE)) {
             ipl = (uint8_t *) malloc(PC98_DA_IPL_SIZE);
             if (ipl && pc98_rom_read_exact(*p, ipl, PC98_DA_IPL_SIZE)) {
-                pclog("[PC98] DA IPL loaded from %s (ready 0x30000 image)\n", *p);
+                pc98_log("[PC98] DA IPL loaded from %s (ready 0x30000 image)\n", *p);
                 return ipl;
             }
             free(ipl);
@@ -215,7 +216,7 @@ pc98_da_ipl_load(void)
                 ipl = pc98_da_ipl_from_merged(merged);
                 free(merged);
                 if (ipl) {
-                    pclog("[PC98] DA IPL loaded from %s (merged 0x40000 image)\n", *p);
+                    pc98_log("[PC98] DA IPL loaded from %s (merged 0x40000 image)\n", *p);
                     return ipl;
                 }
             } else {
@@ -231,7 +232,7 @@ pc98_da_ipl_load(void)
             if (ipl) {
                 memset(ipl, 0xff, PC98_DA_IPL_SIZE);
                 if (pc98_rom_read_exact(path, ipl + 0x10000u, 0x8000u) && pc98_rom_read_exact(bios_path, ipl + 0x18000u, 0x18000u)) {
-                    pclog("[PC98] DA IPL loaded from %s + %s\n", path, bios_path);
+                    pc98_log("[PC98] DA IPL loaded from %s + %s\n", path, bios_path);
                     return ipl;
                 }
                 free(ipl);
@@ -250,7 +251,7 @@ pc98_da_ipl_load(void)
             }
             ipl = pc98_da_ipl_from_merged(merged);
             if (ipl)
-                pclog("[PC98] DA IPL merged from %s + %s\n", PC98_DA_HRC02_PATH, PC98_DA_HRC01_PATH);
+                pc98_log("[PC98] DA IPL merged from %s + %s\n", PC98_DA_HRC02_PATH, PC98_DA_HRC01_PATH);
         }
         free(merged);
         free(even);
@@ -259,69 +260,78 @@ pc98_da_ipl_load(void)
     return ipl;
 }
 
-/* Build the banked PC-98 IPL layout from user-supplied dumps.
- *
- *   region 00000-0ffff : erased
- *   region 10000-17fff : ITF (reset bank)
- *   region 18000-2ffff : main BIOS bank
- *
- * Accepted inputs, in preference order:
- *   1) a ready-made 0x30000 ipl.rom;
- *   2) 0x8000 itf.rom + 0x18000 bios.rom;
- *   3) the four physical 27C256 VX CPU-board dumps.
- */
+/* Use the same sets and byte-lane order as the BIOS selector. Only a
+ * complete set of four 27C256s can supply both the ITF and the main ROM. */
+static const device_config_bios_t *
+pc98_vx_rom_set(const char *name)
+{
+    for (const device_config_t *cfg = pc9801vx_device.config; cfg->type != CONFIG_END; cfg++) {
+        if (cfg->type != CONFIG_BIOS)
+            continue;
+        for (const device_config_bios_t *set = cfg->bios; set->files_no; set++) {
+            if (set->files_no != 4 || (name && strcmp(name, set->internal_name)))
+                continue;
+            if (pc98_rom_has_size(set->files[0], 0x8000u) && pc98_rom_has_size(set->files[1], 0x8000u) &&
+                pc98_rom_has_size(set->files[2], 0x8000u) && pc98_rom_has_size(set->files[3], 0x8000u))
+                return set;
+        }
+    }
+    return NULL;
+}
+
+/* The high ROM pair contains F8000h and the ITF. The low pair contains
+ * F0000h followed by E8000h. Copy each half directly to its IPL bank. */
+static int
+pc98_vx_load_chips(uint8_t *ipl, const device_config_bios_t *set)
+{
+    static const unsigned offsets[2][2] = { { 0x20000, 0x18000 }, { 0x28000, 0x10000 } };
+    uint8_t *chip = malloc(0x8000u);
+    if (!chip)
+        return 0;
+
+    for (unsigned i = 0; i < 4; i++) {
+        if (!pc98_rom_read_exact(set->files[i], chip, 0x8000u)) {
+            free(chip);
+            return 0;
+        }
+        const unsigned *pair = offsets[i / 2];
+        for (unsigned j = 0; j < 0x4000u; j++) {
+            ipl[pair[0] + 2 * j + (i & 1)] = chip[j];
+            ipl[pair[1] + 2 * j + (i & 1)] = chip[j + 0x4000u];
+        }
+    }
+    free(chip);
+    return 1;
+}
+
 uint8_t *
 pc98_ipl_load(void)
 {
-    uint8_t *ipl = (uint8_t *) malloc(PC98_IPL_REGION_SIZE);
+    const char *name = config_get_string(pc9801vx_device.name, "bios", NULL);
+    uint8_t    *ipl  = malloc(PC98_IPL_REGION_SIZE);
     if (!ipl)
         return NULL;
     memset(ipl, 0xff, PC98_IPL_REGION_SIZE);
 
-    if (pc98_rom_read_exact(PC98_IPL_PATH, ipl, PC98_IPL_REGION_SIZE))
-        return ipl;
-
-    if (pc98_rom_has_size(PC98_ITF_PATH, 0x8000u) && pc98_rom_has_size(PC98_BIOS_PATH, PC98_IPL_WINDOW_SIZE)) {
-        if (!pc98_rom_read_exact(PC98_ITF_PATH, ipl + 0x10000u, 0x8000u) || !pc98_rom_read_exact(PC98_BIOS_PATH, ipl + 0x18000u, PC98_IPL_WINDOW_SIZE)) {
+    /* Preserve the original IPL and split-file priority for configurations
+     * without a BIOS selection. An explicit chip set takes precedence. */
+    const device_config_bios_t *set = name ? pc98_vx_rom_set(name) : NULL;
+    if (!set) {
+        if (pc98_rom_read_exact(PC98_IPL_PATH, ipl, PC98_IPL_REGION_SIZE))
+            return ipl;
+        if (pc98_rom_has_size(PC98_ITF_PATH, 0x8000u) && pc98_rom_has_size(PC98_BIOS_PATH, PC98_IPL_WINDOW_SIZE)) {
+            if (pc98_rom_read_exact(PC98_ITF_PATH, ipl + 0x10000u, 0x8000u) &&
+                pc98_rom_read_exact(PC98_BIOS_PATH, ipl + 0x18000u, PC98_IPL_WINDOW_SIZE))
+                return ipl;
             free(ipl);
             return NULL;
         }
-        return ipl;
+        /* As in the BIOS menu, use the first complete set if the saved
+         * selection is missing. YLL comes first in the stock ROM set. */
+        set = pc98_vx_rom_set(NULL);
     }
-
-    if (pc98_rom_has_size(PC98_VX_YLL01_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL02_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL03_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL04_PATH, 0x8000u)) {
-        uint8_t *biosrom = (uint8_t *) malloc(0x20000u);
-        uint8_t *tmp     = (uint8_t *) malloc(0x8000u);
-        if (!biosrom || !tmp) {
-            free(tmp);
-            free(biosrom);
-            free(ipl);
-            return NULL;
-        }
-        memset(biosrom, 0xff, 0x20000u);
-        const char *paths[4] = {
-            PC98_VX_YLL01_PATH, PC98_VX_YLL03_PATH,
-            PC98_VX_YLL02_PATH, PC98_VX_YLL04_PATH
-        };
-        const unsigned bases[4] = { 0x00000u, 0x00001u, 0x10000u, 0x10001u };
-        for (unsigned r = 0; r < 4; r++) {
-            if (!pc98_rom_read_exact(paths[r], tmp, 0x8000u)) {
-                free(tmp);
-                free(biosrom);
-                free(ipl);
-                return NULL;
-            }
-            for (unsigned i = 0; i < 0x8000u; i++)
-                biosrom[bases[r] + i * 2u] = tmp[i];
-        }
-        memcpy(ipl + 0x10000u, biosrom + 0x18000u, 0x8000u);
-        memcpy(ipl + 0x18000u, biosrom + 0x08000u, 0x8000u);
-        memcpy(ipl + 0x20000u, biosrom + 0x00000u, 0x8000u);
-        memcpy(ipl + 0x28000u, biosrom + 0x10000u, 0x8000u);
-        free(tmp);
-        free(biosrom);
+    if (set && pc98_vx_load_chips(ipl, set))
         return ipl;
-    }
 
     free(ipl);
     return NULL;
@@ -330,9 +340,10 @@ pc98_ipl_load(void)
 int
 pc98_ipl_available(void)
 {
-    return pc98_rom_has_size(PC98_IPL_PATH, PC98_IPL_REGION_SIZE) || (pc98_rom_has_size(PC98_ITF_PATH, 0x8000u) && pc98_rom_has_size(PC98_BIOS_PATH, PC98_IPL_WINDOW_SIZE)) || (pc98_rom_has_size(PC98_VX_YLL01_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL02_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL03_PATH, 0x8000u) && pc98_rom_has_size(PC98_VX_YLL04_PATH, 0x8000u));
+    return pc98_rom_has_size(PC98_IPL_PATH, PC98_IPL_REGION_SIZE) ||
+           (pc98_rom_has_size(PC98_ITF_PATH, 0x8000u) && pc98_rom_has_size(PC98_BIOS_PATH, PC98_IPL_WINDOW_SIZE)) ||
+           pc98_vx_rom_set(NULL) != NULL;
 }
-
 
 /* The Ap2's whole 512 KiB flash image. Its first eight 32 KiB banks follow the
  * same logical getitf98 layout as the BX4's: bank 3 the IDE BIOS (an
@@ -406,10 +417,26 @@ pc98_ipl_window_offset(uint32_t addr)
     return UINT32_MAX;
 }
 
+pc98_board_variant_t pc98_board_variant = PC98_VARIANT_BX4;
+
+/* The BX4 and the Xe10 run the same firmware, so both machines load the one
+ * set under the dump author's getitf98 file names. */
 static void
 pc98_bx4_bank_path(unsigned bank, char *path, size_t len)
 {
     snprintf(path, len, "roms/machines/pc9801bx4/PC98BANK%u.BIN", bank);
+}
+
+int
+pc98_bx4_banks_available(void)
+{
+    char path[PC98_ROM_PATH_MAX];
+    for (unsigned bank = 0; bank < 8; bank++) {
+        pc98_bx4_bank_path(bank, path, sizeof(path));
+        if (!pc98_rom_has_size(path, PC98_BX4_BANK_SIZE))
+            return 0;
+    }
+    return 1;
 }
 
 int
@@ -423,13 +450,7 @@ pc98_ipl_available_for_model(pc98_model_t model)
         return pc98_da_ipl_available();
     if (model != PC98_MODEL_BX4)
         return 0;
-    char path[PC98_ROM_PATH_MAX];
-    for (unsigned bank = 0; bank < 8; bank++) {
-        pc98_bx4_bank_path(bank, path, sizeof(path));
-        if (!pc98_rom_has_size(path, PC98_BX4_BANK_SIZE))
-            return 0;
-    }
-    return 1;
+    return pc98_bx4_banks_available();
 }
 
 uint8_t *

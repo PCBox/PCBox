@@ -183,7 +183,7 @@ msgstr "Ändra kontrast för monokroma skärmar"
 msgid "Disable pixel and line doubling"
 msgstr "Avaktivera pixel- och linjefördubbling"
 
-msgid "Video capture card"
+msgid "Video capture card:"
 msgstr ""
 
 msgid "Video input"
@@ -637,6 +637,12 @@ msgstr "Bildskärmskort:"
 msgid "Video #2:"
 msgstr "Bildskärmskort #2:"
 
+msgid "Video #3:"
+msgstr "Bildskärmskort #3:"
+
+msgid "Video #4:"
+msgstr "Bildskärmskort #4:"
+
 msgid "Monitor"
 msgstr "Skärm"
 
@@ -745,11 +751,20 @@ msgstr "Använd FLOAT32-ljud"
 msgid "FM synth driver:"
 msgstr "Drivrutin för FM-synt:"
 
+msgid "C/MS synth driver:"
+msgstr ""
+
 msgid "Nuked (more accurate)"
 msgstr "Nuked (mer exakt)"
 
 msgid "YMFM (faster)"
 msgstr "YMFM (snabbare)"
+
+msgid "SAASound (more accurate)"
+msgstr ""
+
+msgid "Legacy"
+msgstr ""
 
 msgid "FM Radio Stations"
 msgstr ""
@@ -832,37 +847,37 @@ msgstr "MKE/Panasonic-gränssnitt (Creative)"
 msgid "IDE controller"
 msgstr "IDE-styrenhet"
 
-msgid "IDE Controller (Dual-Channel)"
+msgid "IDE controller (dual-channel)"
 msgstr "IDE-styrenhet (dubbelkanalig)"
 
-msgid "PC/AT IDE Controller"
+msgid "PC/AT IDE controller"
 msgstr "PC/AT IDE-styrenhet"
 
-msgid "PC/AT IDE Controller (Dual-Channel)"
+msgid "PC/AT IDE controller (dual-channel)"
 msgstr "PC/AT IDE-styrenhet (dubbelkanalig)"
 
-msgid "PC/AT XTIDE (Primary Only)"
+msgid "PC/AT XTIDE (primary only)"
 msgstr "PC/AT XTIDE (endast primär)"
 
-msgid "PS/2 AT XTIDE (1.1.5) (Primary Only)"
+msgid "PS/2 AT XTIDE (1.1.5) (primary only)"
 msgstr "PS/2 AT XTIDE (1.1.5) (endast primär)"
 
-msgid "CMD PCI-0646 (Tertiary and Quaternary)"
+msgid "CMD PCI-0646 (tertiary and quaternary)"
 msgstr "CMD PCI-0646 (tertiär och kvartär)"
 
-msgid "CMD PCI-0648 (Tertiary and Quaternary)"
+msgid "CMD PCI-0648 (tertiary and quaternary)"
 msgstr "CMD PCI-0648 (tertiär och kvartär)"
 
-msgid "CMD PCI-0649 (Tertiary and Quaternary)"
+msgid "CMD PCI-0649 (tertiary and quaternary)"
 msgstr "CMD PCI-0649 (tertiär och kvartär)"
 
-msgid "McIDE Controller"
+msgid "McIDE controller"
 msgstr "McIDE-styrenhet"
 
-msgid "Tertiary IDE Controller"
+msgid "Tertiary IDE controller"
 msgstr "Tertiär IDE-kontroller"
 
-msgid "Quaternary IDE Controller"
+msgid "Quaternary IDE controller"
 msgstr "Kvartär IDE-kontroller"
 
 msgid "Hard disk controllers"
@@ -926,6 +941,18 @@ msgstr "(ingen)"
 
 msgid "Onboard"
 msgstr "Integrerad"
+
+msgid "Onboard %1"
+msgstr ""
+
+msgid "Onboard controller"
+msgstr ""
+
+msgid "No controller"
+msgstr ""
+
+msgid "Size"
+msgstr "Storlek"
 
 msgid "%1: no free channels"
 msgstr "%1: inga fria kanaler"
@@ -1696,6 +1723,24 @@ msgstr "Advancerad"
 msgid "Compatibility"
 msgstr "Kompatibilitet"
 
+msgid "Host keyboard mapping"
+msgstr ""
+
+msgid "PC-98 key positions"
+msgstr ""
+
+msgid "US ANSI symbols (PC-98 keymap)"
+msgstr ""
+
+msgid "US ANSI symbols (Plamo Linux)"
+msgstr ""
+
+msgid "Initialize memory switch on boot (SW3)"
+msgstr ""
+
+msgid "Onboard FM sound (SW7)"
+msgstr ""
+
 msgid "Floppy port switching (SW3-1)"
 msgstr "Diskettportsväxling (SW3-1)"
 
@@ -1818,6 +1863,9 @@ msgstr "5 MHz"
 
 msgid "Monitor in sleep mode"
 msgstr "Skärm i viloläge"
+
+msgid "No signal"
+msgstr ""
 
 msgid "GLSL shaders"
 msgstr "GLSL-shaders"
@@ -2513,41 +2561,17 @@ msgstr "%1 (X-axeln)"
 msgid "%1 (Y axis)"
 msgstr "%1 (Y-axeln)"
 
-msgid "PCI devices"
-msgstr "PCI-enheter"
+msgid "No devices."
+msgstr ""
 
-msgid "&PCI devices…"
-msgstr "PCI-enheter…"
+msgid "Expansion bus devices"
+msgstr ""
 
-msgid "No PCI devices."
-msgstr "Inga PCI-enheter."
+msgid "&Expansion bus devices…"
+msgstr ""
 
-msgid "List of PCI devices:"
-msgstr "Lista på PCI-enheter:"
-
-msgid "MCA devices"
-msgstr "MCA-enheter"
-
-msgid "&MCA devices…"
-msgstr "MCA-enheter…"
-
-msgid "No MCA devices."
-msgstr "Inga MCA-enheter."
-
-msgid "List of MCA devices:"
-msgstr "Lista på MCA-enheter:"
-
-msgid "EISA devices"
-msgstr "EISA-enheter"
-
-msgid "&EISA devices…"
-msgstr "EISA-enheter…"
-
-msgid "No EISA devices."
-msgstr "Inga EISA-enheter."
-
-msgid "List of EISA devices:"
-msgstr "Lista på EISA-enheter:"
+msgid "Download file"
+msgstr ""
 
 msgid "Show non-&primary monitors"
 msgstr "Visa icke-primära skärmar"
@@ -3067,6 +3091,27 @@ msgstr "Sorround-modul"
 
 msgid "SB Address"
 msgstr "Adress för SB"
+
+msgid "SB Address (SW1-3)"
+msgstr ""
+
+msgid "SB IRQ (SW4-5)"
+msgstr ""
+
+msgid "Initial DMA"
+msgstr ""
+
+msgid "Enable OPN (SW6, JP4/JP5)"
+msgstr ""
+
+msgid "OPN Address (SW7)"
+msgstr ""
+
+msgid "OPN IRQ (SW8-9)"
+msgstr ""
+
+msgid "Enable ASP (JP2/JP3)"
+msgstr ""
 
 msgid "Adlib Address"
 msgstr "Adlib-adress"
@@ -4111,6 +4156,15 @@ msgstr "Ljudutdataenhet:"
 
 msgid "System Default"
 msgstr "Systemstandard"
+
+msgid "Resampler:"
+msgstr ""
+
+msgid "fastest, lowest quality"
+msgstr ""
+
+msgid "slowest, best quality"
+msgstr ""
 
 msgid "Unable to open image or folder \"%s\"."
 msgstr "Avbildning eller mapp \"%s\" kunde ej öppnas."
@@ -5175,9 +5229,6 @@ msgstr ""
 msgid "Executables"
 msgstr ""
 
-msgid "Audio backend:"
-msgstr ""
-
 msgid "Host bridge"
 msgstr ""
 
@@ -6096,9 +6147,6 @@ msgstr ""
 msgid "0% (black)"
 msgstr ""
 
-msgid "OpenAL Soft on %1"
-msgstr ""
-
 msgid "Hardware Monitor"
 msgstr ""
 
@@ -6118,4 +6166,121 @@ msgid "PC-1 (31250 bps, NEC PC-9800)"
 msgstr ""
 
 msgid "PC-2 (38400 bps, IBM PC/AT)"
+msgstr ""
+
+msgid "PC-9861K serial board"
+msgstr ""
+
+msgid "Channel 2 (COM2) interrupt"
+msgstr ""
+
+msgid "Channel 2 (COM2) bit rate (bps)"
+msgstr ""
+
+msgid "Channel 3 (COM3) interrupt"
+msgstr ""
+
+msgid "Channel 3 (COM3) bit rate (bps)"
+msgstr ""
+
+msgid "PC-98 Window Accelerator Board"
+msgstr ""
+
+msgid "[C-BUS] NEC Window Accelerator Board B (PC-9801-85, S3 86c928)"
+msgstr ""
+
+msgid "[C-BUS] NEC Window Accelerator Board B3 (PC-9801-96, Cirrus Logic GD5428)"
+msgstr ""
+
+msgid "[MATE Local] NEC Window Accelerator Board A2 (PC-9821A-E11, Matrox MGA-II)"
+msgstr ""
+
+msgid "B3 VRAM window address (SW1-1, SW1-2)"
+msgstr ""
+
+msgid "OPN timer flag compatibility"
+msgstr ""
+
+msgid "TFTP folder:"
+msgstr ""
+
+msgid "Boot file:"
+msgstr ""
+
+msgid "Select TFTP folder"
+msgstr ""
+
+msgid "Select boot file"
+msgstr ""
+
+msgid "Display output"
+msgstr ""
+
+msgid "VGA passthrough"
+msgstr ""
+
+msgid "Separate monitor"
+msgstr ""
+
+msgid "Send &underscore"
+msgstr ""
+
+msgid "Type an underscore (Shift+RO)"
+msgstr ""
+
+msgid "%1x"
+msgstr ""
+
+msgid "&Properties…"
+msgstr ""
+
+msgid "CD-ROM drive properties"
+msgstr ""
+
+msgid "Floppy drive properties"
+msgstr ""
+
+msgid "Hard disk properties"
+msgstr ""
+
+msgid "MD DATA drive properties"
+msgstr ""
+
+msgid "Magneto-optical drive properties"
+msgstr ""
+
+msgid "Removable disk drive properties"
+msgstr ""
+
+msgid "Tape drive properties"
+msgstr ""
+
+msgid "FDC %1"
+msgstr ""
+
+msgid "Add a new CD-ROM drive"
+msgstr ""
+
+msgid "Add a new MD DATA drive"
+msgstr ""
+
+msgid "Add a new floppy drive"
+msgstr ""
+
+msgid "Add a new magneto-optical drive"
+msgstr ""
+
+msgid "Add a new removable disk drive"
+msgstr ""
+
+msgid "Add a new tape drive"
+msgstr ""
+
+msgid "No drives"
+msgstr ""
+
+msgid "No free channels"
+msgstr ""
+
+msgid "Parallel port"
 msgstr ""

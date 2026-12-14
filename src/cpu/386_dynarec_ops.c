@@ -29,6 +29,7 @@
 #include <86box/plat_unused.h>
 #include <86box/plat_fallthrough.h>
 #include <86box/apic.h>
+#include <86box/automation.h>
 
 #define CPU_BLOCK_END() cpu_block_end = 1
 

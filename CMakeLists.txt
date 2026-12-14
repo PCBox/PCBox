@@ -176,12 +176,11 @@ option(QT           "Use the Qt-based user interface"                           
 option(SDL2         "Use SDL2 instead of SDL3"                                   OFF)
 option(SDL_UI       "SDL frontend: build the ImGui UI (status bar, later menus)" OFF)
 option(TIMING_TESTS "Build the headless CPU timing instruments and run them with ctest" OFF)
+option(RDV2X_FOUNDATION "Compile the shared Rendition Vérité research core" ON)
+option(RDV2X_REGISTER_RESEARCH_CARDS "Register Rendition Vérité PCI cards" ON)
 option(BUILD_TESTING "Build the unit test suite"                                  OFF)
 option(BUILD_BENCHMARKS "Build performance benchmarks"                            OFF)
 
-if(DEV_BRANCH)
-    add_compile_definitions(PC98_EXPERIMENTAL)
-endif()
 option(POWERVR_PCX_DEV "PowerVR PCX: developer/test settings in the device" OFF)
 option(ENABLE_VORTEX2_LOG "Enable Aureal Vortex 2 logging"                  OFF)
 
@@ -201,29 +200,6 @@ endif()
 # Fast dynarec sacrifices timing accuracy for speed, as an optional runtime
 # selectable mode. It is built whenever DYNAREC is enabled.
 option(FAST_DYNAREC "Enable fast dynamic recompiler (sacrifice timing for speed)" ON)
-
-# Optional sound backends, built when the platform provides them.
-if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|NetBSD|OpenBSD|FreeBSD|DragonFly)$")
-    include(CheckIncludeFile)
-    check_include_file("sys/audioio.h" HAVE_SYS_AUDIOIO_H)
-    option(AUDIO4 "Use audio(4) as sound backend" ${HAVE_SYS_AUDIOIO_H})
-
-    find_package(PkgConfig QUIET)
-    set(SNDIO_DEFAULT OFF)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(SNDIO_PROBE QUIET sndio)
-        if(SNDIO_PROBE_FOUND)
-            set(SNDIO_DEFAULT ON)
-        endif()
-    endif()
-    if(CMAKE_SYSTEM_NAME STREQUAL "OpenBSD")
-        set(SNDIO_DEFAULT ON)
-    endif()
-    option(SNDIO "Use sndio as sound backend" ${SNDIO_DEFAULT})
-else()
-    set(AUDIO4 OFF)
-    set(SNDIO OFF)
-endif()
 
 if(WIN32)
     option(CPPTHREADS "C++11 threads" OFF)
