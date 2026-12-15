@@ -450,6 +450,12 @@ msgstr "Ladda om föregående avbildning"
 msgid "Mount &folder…"
 msgstr "Montera &mapp…"
 
+msgid "Mount folder (&High Sierra)…"
+msgstr ""
+
+msgid "Mount folder (&UDF only)…"
+msgstr ""
+
 msgid "Preferences"
 msgstr "Preferenser"
 
@@ -918,11 +924,16 @@ msgstr "Firmware-version"
 msgid "DSP Version"
 msgstr "DSP-version"
 
-msgid "&New…"
+#, fuzzy
+msgid "&Add new…"
 msgstr "&Ny…"
 
-msgid "&Existing…"
+#, fuzzy
+msgid "Add &existing…"
 msgstr "&Befintlig…"
+
+msgid "&Add…"
+msgstr ""
 
 msgid "&Remove"
 msgstr "&Ta bort"
@@ -1696,11 +1707,35 @@ msgstr "Visa inte detta meddelande igen"
 msgid "CD-ROM images"
 msgstr "CD-ROM-avbildningar"
 
+msgid "DVD-RAM images"
+msgstr ""
+
+msgid "DVD-RAM image"
+msgstr ""
+
+msgid "ISO DVD-RAM images"
+msgstr ""
+
+msgid "Raw DVD-RAM images"
+msgstr ""
+
+msgid "PD cartridge image"
+msgstr ""
+
+msgid "PD cartridge images"
+msgstr ""
+
 msgid "&New CD-R image…"
 msgstr "&Ny CD-R-avbildning…"
 
 msgid "New CD-R&W image…"
 msgstr "Ny CD-R&W-avbildning…"
+
+msgid "New &DVD-RAM image…"
+msgstr ""
+
+msgid "New &PD cartridge image…"
+msgstr ""
 
 msgid "CD-RW image"
 msgstr "CD-RW-avbildning"
@@ -1713,6 +1748,9 @@ msgstr "Aaru-avbildningar"
 
 msgid "Unable to create image"
 msgstr "Avbildning kunde inte skapas"
+
+msgid "The DVD-RAM image could not be created:\n%1"
+msgstr ""
 
 msgid "%1 Device Configuration"
 msgstr "%1 Enhetskonfiguration"
@@ -1767,9 +1805,6 @@ msgstr "Öka IRQ 2 vid varje vertikal återgång"
 
 msgid "Skip BIOS timer checks (CPU upgrades)"
 msgstr "Hoppa över timerkontroller för BIOS (processoruppgraderingar)"
-
-msgid "Override CPU type in BDA (0480h)"
-msgstr ""
 
 msgid "NEC PC-9801-27 SASI interface"
 msgstr ""
@@ -2369,6 +2404,9 @@ msgstr "HDI-avbildning"
 msgid "HDX image"
 msgstr "HDX-avbildning"
 
+msgid "Dynamic VHD images"
+msgstr ""
+
 msgid "Fixed-size VHD"
 msgstr "VHD med fastställd storlek"
 
@@ -2377,6 +2415,9 @@ msgstr "VHD med dynamisk storlek"
 
 msgid "Differencing VHD"
 msgstr "Differencing-avbildning av VHD"
+
+msgid "QCOW2 images"
+msgstr ""
 
 msgid "(N/A)"
 msgstr "(ej)"
@@ -2947,6 +2988,9 @@ msgstr "MIDI utklockning"
 
 msgid "Output Gain"
 msgstr "Förstärkning av utmatning"
+
+msgid "ROM folder"
+msgstr ""
 
 msgid "Chorus"
 msgstr "Chorus"
@@ -6231,7 +6275,58 @@ msgstr ""
 msgid "%1x"
 msgstr ""
 
-msgid "&Properties…"
+msgid "&Properties"
+msgstr ""
+
+msgid "Data file: %1"
+msgstr ""
+
+msgid "Parent: %1"
+msgstr ""
+
+msgid "Host disk"
+msgstr ""
+
+msgid "%1 RPM"
+msgstr ""
+
+msgid "File path: %1"
+msgstr ""
+
+msgid "Model: %1"
+msgstr ""
+
+msgid "Speed: %1"
+msgstr ""
+
+msgid "Image format: %1"
+msgstr ""
+
+msgid "Media"
+msgstr ""
+
+msgid "unlimited read"
+msgstr ""
+
+msgid "read"
+msgstr ""
+
+msgid "%1x read"
+msgstr ""
+
+msgid "%1x write"
+msgstr ""
+
+msgid "write"
+msgstr ""
+
+msgid "read/write"
+msgstr ""
+
+msgid "unlimited read/write"
+msgstr ""
+
+msgid "%1x read/write"
 msgstr ""
 
 msgid "CD-ROM drive properties"
@@ -6283,4 +6378,40 @@ msgid "No free channels"
 msgstr ""
 
 msgid "Parallel port"
+msgstr ""
+
+msgid "Mitsumi interface (hosted)"
+msgstr ""
+
+msgid "Mitsumi interface (Tandy VIS)"
+msgstr ""
+
+msgid "SONY CDU31A interface"
+msgstr ""
+
+msgid "SONY/Creative interface"
+msgstr ""
+
+msgid "TEAC CD-55A interface (8-bit)"
+msgstr ""
+
+msgid "TEAC CD-55A interface (16-bit)"
+msgstr ""
+
+msgid "Packet RAM"
+msgstr ""
+
+msgid "When \"None\" is selected, the network card will not be used."
+msgstr ""
+
+msgid "ECC"
+msgstr ""
+
+msgid "Correctable error rate:"
+msgstr ""
+
+msgid " per hour"
+msgstr ""
+
+msgid "Reported by the chipset; memory contents are not changed."
 msgstr ""

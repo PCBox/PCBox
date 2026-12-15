@@ -217,6 +217,9 @@ int      pc98_wab_enabled                       = 0;              /* (C) video o
 uint32_t mem_size                               = 0;              /* (C) memory size (Installed on
                                                                          system board)*/
 uint32_t isa_mem_size                           = 0;              /* (C) memory size (ISA Memory Cards) */
+int      mem_ecc                                = 0;              /* (C) ECC memory modules installed */
+uint32_t mem_ecc_rate                           = 0;              /* (C) simulated correctable memory
+                                                                         errors per hour */
 int      cpu_use_dynarec                        = 0;              /* (C) cpu uses/needs Dyna */
 int      cpu_use_dynarec_fast                   = 0;              /* (C) use fast dynarec */
 int      cpu                                    = 0;              /* (C) cpu type */

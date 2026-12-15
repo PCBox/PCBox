@@ -879,6 +879,9 @@ load_machine(void)
     if (IS_ARCH(machine, MACHINE_PC98) && mem_size < machine_get_min_ram(machine))
         mem_size = machine_get_min_ram(machine);
 
+    mem_ecc      = machine_has_flags_64(machine, MACHINE_ECC) && ini_section_get_int(cat, "mem_ecc", 0);
+    mem_ecc_rate = ini_section_get_int(cat, "mem_ecc_rate", 0);
+
     cpu_use_dynarec = !!ini_section_get_int(cat, "cpu_use_dynarec", 0);
     cpu_use_dynarec_fast = !!ini_section_get_int(cat, "cpu_use_dynarec_fast", 0);
     fpu_softfloat = !!ini_section_get_int(cat, "fpu_softfloat", 0);
@@ -1714,6 +1717,12 @@ load_image_file(char *dest, char *p, uint8_t *ui_wp)
         prefix = "wp://";
         if (ui_wp != NULL)
             *ui_wp = 1;
+    } else if (strstr(p, "hsf://") == p) {
+        p += 6;
+        prefix = "hsf://";
+    } else if (strstr(p, "udf://") == p) {
+        p += 6;
+        prefix = "udf://";
     } else if ((ui_wp != NULL) && *ui_wp)
         prefix = "wp://";
 
@@ -2592,6 +2601,12 @@ load_floppy_and_cdrom_drives(void)
 
         sprintf(temp, "cdrom_%02i_scsi_id", c + 1);
         ini_section_delete_var(cat, temp);
+
+        sprintf(temp, "cdrom_%02i_pd_one_lun", c + 1);
+        cdrom[c].pd_one_lun = !!ini_section_get_int(cat, temp, 0);
+
+        sprintf(temp, "cdrom_%02i_pd_lun_1f_quirk", c + 1);
+        cdrom[c].pd_lun_1f_quirk = !!ini_section_get_int(cat, temp, 0);
 
         sprintf(temp, "cdrom_%02i_image_path", c + 1);
         p = ini_section_get_string(cat, temp, "");
@@ -3638,6 +3653,8 @@ config_load(void)
         /* Unmute the CD audio on the first CD-ROM drive. */
         cdrom[0].sound_on = 1;
         mem_size          = 64;
+        mem_ecc           = 0;
+        mem_ecc_rate      = 0;
         isartc_type       = 0;
         isa_expansion_type = 0;
         gameport_card_type = GAMEPORT_CARD_AUTO;
@@ -4282,6 +4299,16 @@ save_machine(void)
        to display it without having the actual machine table. */
     ini_section_set_int(cat, "mem_size", mem_size);
 
+    if (mem_ecc == 0)
+        ini_section_delete_var(cat, "mem_ecc");
+    else
+        ini_section_set_int(cat, "mem_ecc", mem_ecc);
+
+    if (mem_ecc_rate == 0)
+        ini_section_delete_var(cat, "mem_ecc_rate");
+    else
+        ini_section_set_int(cat, "mem_ecc_rate", mem_ecc_rate);
+
     ini_section_set_int(cat, "cpu_use_dynarec", cpu_use_dynarec);
     ini_section_set_int(cat, "cpu_use_dynarec_fast", cpu_use_dynarec_fast);
 
@@ -4891,6 +4918,12 @@ save_image_file(char *cat, char *var, char *src)
     if (strstr(src, "wp://") == src) {
         src    += 5;
         prefix  = "wp://";
+    } else if (strstr(src, "hsf://") == src) {
+        src    += 6;
+        prefix  = "hsf://";
+    } else if (strstr(src, "udf://") == src) {
+        src    += 6;
+        prefix  = "udf://";
     }
 
     if (strstr(src, "ioctl://") == src)
@@ -5699,6 +5732,18 @@ save_floppy_and_cdrom_drives(void)
             ini_section_delete_var(cat, temp);
         else
             ini_section_set_string(cat, temp, hdd_lpt_bridge_get_internal_name(cdrom[c].lpt_bridge));
+
+        sprintf(temp, "cdrom_%02i_pd_one_lun", c + 1);
+        if ((cdrom[c].bus_type == 0) || !cdrom_is_pd(cdrom[c].type) || !cdrom[c].pd_one_lun)
+            ini_section_delete_var(cat, temp);
+        else
+            ini_section_set_int(cat, temp, cdrom[c].pd_one_lun);
+
+        sprintf(temp, "cdrom_%02i_pd_lun_1f_quirk", c + 1);
+        if ((cdrom[c].bus_type == 0) || !cdrom_is_pd(cdrom[c].type) || !cdrom[c].pd_lun_1f_quirk)
+            ini_section_delete_var(cat, temp);
+        else
+            ini_section_set_int(cat, temp, cdrom[c].pd_lun_1f_quirk);
 
         sprintf(temp, "cdrom_%02i_image_path", c + 1);
         if ((cdrom[c].bus_type == 0) || (strlen(cdrom[c].image_path) == 0))

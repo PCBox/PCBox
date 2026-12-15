@@ -43,6 +43,7 @@ add_library(dev OBJECT
     intel_ich2_gpio.c
     intel_ich2_trap.c
     ibm_xma.c
+    ibm_xma_isa.c
     mcamem.c
     isamem.c
     isarom.c
