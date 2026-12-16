@@ -18,7 +18,6 @@
 #include "ui_qt_filefield.h"
 
 #include <QFileDialog>
-#include <QDir>
 
 FileField::FileField(QWidget *parent)
     : QWidget(parent)
@@ -60,7 +59,7 @@ FileField::on_pushButton_clicked()
     } else if (createFile_) {
         fileName = QFileDialog::getSaveFileName(this, QString(), QString(), filter_, &selectedFilter_);
     } else {
-        fileName = QFileDialog::getOpenFileName(this, QString(), initial, filter_, &selectedFilter_);
+        fileName = QFileDialog::getOpenFileName(this, QString(), QString(), filter_, &selectedFilter_);
     }
 
     if (!fileName.isNull()) {
