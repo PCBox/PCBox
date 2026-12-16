@@ -17,6 +17,7 @@
 #include <86box/pc98_rom.h>
 #include <86box/vid_pc98.h>
 #include <86box/sound.h>
+#include <86box/scsi.h>
 
 /* PC-9801VX */
 static const device_config_t pc9801vx_config[] = {
@@ -118,21 +119,6 @@ static const device_config_t pc9801vx_config[] = {
         }
     },
     {
-        .name        = "",
-        .description = "Compatibility",
-        .type        = CONFIG_ADVANCED
-    },
-    {
-        .name        = "continuous_vrtc",
-        .description = "Raise IRQ 2 on every vertical retrace",
-        .type        = CONFIG_BINARY,
-        .default_int = 1
-    },
-    {
-        .name = "",
-        .type = CONFIG_ADVANCED
-    },
-    {
         .name        = "gdc_clock_fast",
         .description = "Graphics GDC clock (SW2-8)",
         .type        = CONFIG_SELECTION,
@@ -228,12 +214,6 @@ static const device_config_t pc9801da_config[] = {
         .type        = CONFIG_ADVANCED
     },
     {
-        .name        = "continuous_vrtc",
-        .description = "Raise IRQ 2 on every vertical retrace",
-        .type        = CONFIG_BINARY,
-        .default_int = 1
-    },
-    {
         .name        = "skip_timer_checks",
         .description = "Skip BIOS timer checks (CPU upgrades)",
         .type        = CONFIG_BINARY,
@@ -285,6 +265,9 @@ machine_pc9801da_init(const machine_t *model)
     void *motherboard = device_add_params(&pc9801da_motherboard_device, video);
     if (model->ide_device)
         device_add(model->ide_device);
+
+    if (scsi_card_current[0] == SCSI_CARD_INTERNAL)
+        device_add_inst(model->scsi_device, 1);
 
     /* Slot 1 is fixed onboard hardware. The front DIP SW7 is the
      * physical onboard-sound disconnect; System Setup only owns the

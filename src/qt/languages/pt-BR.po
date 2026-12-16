@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-15 15:34+0000\n"
+"PO-Revision-Date: 2026-12-16 21:21+0000\n"
 "Last-Translator: Nelson Kerber Hennemann Filho <nelsonhf@outlook.com>\n"
 "Language-Team: Portuguese (Brazil) <https://weblate.86box.net/projects/86box/"
 "86box/pt_BR/>\n"
@@ -9,7 +9,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 5.12.2\n"
+"X-Generator: Weblate 2026.12.2\n"
 "X-Language: pt_BR\n"
 "X-Source-Language: en_US\n"
 
@@ -568,13 +568,13 @@ msgid "Frequency:"
 msgstr "Frequência:"
 
 msgid "Underclocked"
-msgstr ""
+msgstr "Underclock"
 
 msgid "Overclocked"
-msgstr ""
+msgstr "Overclock"
 
 msgid "Engineering Sample"
-msgstr ""
+msgstr "Amostra de Engenharia"
 
 msgid "%1 MHz"
 msgstr "%1 MHz"
@@ -1019,8 +1019,14 @@ msgstr "Tipo:"
 msgid "Image Format:"
 msgstr "Formato:"
 
+msgid "Allocation:"
+msgstr "Alocação:"
+
+msgid "Cluster size:"
+msgstr "Tamanho de cluster:"
+
 msgid "Block Size:"
-msgstr "Blocos:"
+msgstr "Tamanho de Blocos:"
 
 msgid "Floppy drives"
 msgstr "Unidades de disquete"
@@ -1715,7 +1721,7 @@ msgid "DVD-RAM image"
 msgstr "Imagem de DVD-RAM"
 
 msgid "ISO DVD-RAM images"
-msgstr "Imagens de DVD-RAM ISO"
+msgstr "Imagens ISO de DVD-RAM"
 
 msgid "Raw DVD-RAM images"
 msgstr "Imagens brutas de DVD-RAM"
@@ -1800,9 +1806,6 @@ msgstr "1 MB (2HD)"
 
 msgid "640 KB (2DD)"
 msgstr "640 KB (2DD)"
-
-msgid "Raise IRQ 2 on every vertical retrace"
-msgstr "Acione a IRQ 2 a cada retraço vertical"
 
 msgid "Skip BIOS timer checks (CPU upgrades)"
 msgstr "Ignorar verificações de temporizador da BIOS (atualizações de CPU)"
@@ -2407,8 +2410,14 @@ msgstr "VHD de tamanho dinâmico"
 msgid "Differencing VHD"
 msgstr "VHD diferencial"
 
+msgid "QCOW2 image"
+msgstr "Imagem QCOW2"
+
 msgid "QCOW2 images"
 msgstr "Imagens QCOW2"
+
+msgid "Differencing QCOW2 image"
+msgstr "Imagem QCOW2 diferencial"
 
 msgid "(N/A)"
 msgstr "(N/D)"
@@ -2430,6 +2439,12 @@ msgstr "VHD de tamanho dinâmico (.vhd)"
 
 msgid "Differencing VHD (.vhd)"
 msgstr "VHD diferencial (.vhd)"
+
+msgid "QCOW2 image (.qcow2)"
+msgstr "Imagem QCOW2 (.qcow2)"
+
+msgid "Differencing QCOW2 image (.qcow2)"
+msgstr "Imagem QCOW2 diferencial (.qcow2)"
 
 msgid "Large blocks (2 MB)"
 msgstr "Blocos grandes (2 MB)"
@@ -3207,6 +3222,12 @@ msgstr "Endereço da EMU8000"
 
 msgid "Codec"
 msgstr "Codec"
+
+msgid "Enable legacy audio at power-on"
+msgstr "Habilita áudio legado ao ligar"
+
+msgid "Connect SB-Link cable with supported boards"
+msgstr "Conecta o cabo SB-Link com placas suportadas"
 
 msgid "GUS type"
 msgstr "Tipo de GUS"
@@ -6425,3 +6446,123 @@ msgstr "Automático (definido pela máquina)"
 
 msgid "Release All"
 msgstr "Soltar Todas"
+
+msgid "Plug and Play (SW1)"
+msgstr "Plug and Play (SW1)"
+
+msgid "Machine group (SW2/SW3/SW11)"
+msgstr ""
+
+msgid "Group 1 (built-in FM and WSS)"
+msgstr "Grupo 1 (FM integrado e WSS)"
+
+msgid "Group 3 (built-in WSS)"
+msgstr "Grupo 3 (WSS integrado)"
+
+msgid "Groups 2/4/5 (use all board functions)"
+msgstr "Grupos 2/4/5 (usam todas as funções da placa)"
+
+msgid "PnP DMA channels (SW7)"
+msgstr "Canais DMA PnP (SW7)"
+
+msgid "One channel"
+msgstr "Um canal"
+
+msgid "Two channels"
+msgstr "Dois canais"
+
+msgid "FM interrupt (SW5/SW6)"
+msgstr "Interrupção FM (SW5/SW6)"
+
+msgid "INT0 (IRQ 3)"
+msgstr ""
+
+msgid "INT41 (IRQ 10)"
+msgstr ""
+
+msgid "INT5 (IRQ 12)"
+msgstr ""
+
+msgid "INT6 (IRQ 13)"
+msgstr ""
+
+msgid "PCM interrupt (SW8/SW9)"
+msgstr "Interrupção PCM (SW8/SW9)"
+
+msgid "INT1 (IRQ 5)"
+msgstr ""
+
+msgid "Enable MIDI interrupt (SW10 off)"
+msgstr "Habilita interrupção MIDI (SW10 desligado)"
+
+msgid "Joystick port at 1480h"
+msgstr "Porta de joystick em 1480h"
+
+msgid "Sound BIOS at CC000H (SW4 off)"
+msgstr "BIOS de som em CC000H (SW4 desligado)"
+
+msgid "PnP assigned"
+msgstr ""
+
+msgid "Not applicable (PnP off)"
+msgstr ""
+
+msgid "Not applicable (machine group)"
+msgstr ""
+
+msgid "Sparse"
+msgstr "Esparsa"
+
+msgid "Preallocated"
+msgstr "Pré-alocada"
+
+msgid "Preallocate metadata"
+msgstr "Pré-alocar metadados"
+
+msgid "Version 2"
+msgstr "Versão 2"
+
+msgid "Create the image instantly; it takes disk space only as data is written. Needs a file system that supports sparse files."
+msgstr "Cria a imagem instantaneamente; ela ocupa espaço em disco apenas quando dados são escritos. Necessita de um sistema de arquivos que suporte arquivos esparsos."
+
+msgid "Reserve all of the disk space now without writing it. Where the file system cannot, the image is written with zeros."
+msgstr "Reserva todo o espaço em disco agora sem escrever nele. Onde o sistema de arquivos não puder, a imagem é escrita com zeros."
+
+msgid "Write the whole image with zeros."
+msgstr "Escreve a imagem inteira com zeros."
+
+msgid "Allocate every mapping table now, so that the image never has to add one later."
+msgstr "Alocar agora cada tabela de mapeamento, assim a imagem nunca tem que adicionar outra depois."
+
+msgid "Readable by QEMU versions older than 1.1; zeroed areas then take space."
+msgstr "Permite leitura por versões do QEMU anteriores a 1.1; nesse caso áreas zeradas ocupam espaço."
+
+msgid "Parent image not found"
+msgstr "Imagem pai não encontrada"
+
+msgid "Select the parent image"
+msgstr "Selecione a imagem pai"
+
+msgid "The parent image of this QCOW2 image was not found:\n%1\n\nDo you want to locate it?"
+msgstr "A imagem pai dessa imagem QCOW2 não foi encontrada:\n%1\n\nVocê quer localizá-la?"
+
+msgid "A QCOW2 image needs a QCOW2, VHD or raw parent image."
+msgstr "Uma imagem QCOW2 precisa de uma imagem pai QCOW2, VHD ou bruta."
+
+msgid "Could not change the parent image."
+msgstr "Não foi possível alterar a imagem pai."
+
+msgid "QCOW2, VHD and raw images"
+msgstr "Imagens QCOW2, VHD e brutas"
+
+msgid "Unsupported parent image"
+msgstr "Imagem pai não suportada"
+
+msgid "A differencing QCOW2 image needs a QCOW2, VHD or raw parent image."
+msgstr "Uma imagem QCOW2 diferencial precisa de uma imagem pai QCOW2, VHD ou bruta."
+
+msgid "Failed to read the parent image."
+msgstr "Falha ao ler a imagem pai."
+
+msgid "The parent image of this disk image cannot be read."
+msgstr "A imagem pai dessa imagem de disco não pôde ser lida."
