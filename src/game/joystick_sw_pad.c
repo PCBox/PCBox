@@ -42,7 +42,7 @@
  *
  *          Copyright 2016-2018 Miran Grca.
  *          Copyright 2008-2018 Sarah Walker.
- *          Copyright 2021-2025 Jasmine Iwanek.
+ *          Copyright 2021-2026 Jasmine Iwanek.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

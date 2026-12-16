@@ -1874,6 +1874,7 @@ exec386_common(int32_t cycs, const int dbg)
     int64_t  oldcyc;
     int64_t  cycle_period;
     int64_t  ins_cycles;
+    uint64_t ins_tsc;
     uint32_t addr;
 
     cycles += cycs;
@@ -1898,6 +1899,7 @@ exec386_common(int32_t cycs, const int dbg)
             }
 
             ins_cycles = cycles;
+            ins_tsc    = tsc;
 
             oldcs  = CS;
             oldcpl = CPL;
@@ -2070,7 +2072,7 @@ block_ended:
             }
 
             ins_cycles -= cycles;
-            tsc += ins_cycles;
+            cpu_bus_retire(ins_cycles, ins_tsc);
 
             cycdiff = oldcyc - cycles;
 

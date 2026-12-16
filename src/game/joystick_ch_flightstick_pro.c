@@ -14,7 +14,7 @@
  *
  *          Copyright 2016-2018 Miran Grca.
  *          Copyright 2008-2018 Sarah Walker.
- *          Copyright 2021-2025 Jasmine Iwanek.
+ *          Copyright 2021-2026 Jasmine Iwanek.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -49,7 +49,8 @@
 static uint8_t
 ch_flightstick_pro_read(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {
@@ -85,7 +86,8 @@ ch_flightstick_pro_read(void *priv)
 static uint8_t
 ch_virtual_pilot_pro_read(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {

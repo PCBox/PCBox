@@ -14,7 +14,7 @@
  *
  *          Copyright 2016-2018 Miran Grca.
  *          Copyright 2008-2018 Sarah Walker.
- *          Copyright 2021-2025 Jasmine Iwanek.
+ *          Copyright 2021-2026 Jasmine Iwanek.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,23 +44,31 @@
 #include <86box/timer.h>
 #include <86box/gameport.h>
 #include <86box/plat_unused.h>
+#include <86box/joystick.h>
 
 void *
 joystick_standard_init(uint8_t gp)
 {
-    return JOYSTICK_PRIV(gp);
+    joy_std_data *joy = (joy_std_data *) calloc(1, sizeof(joy_std_data));
+
+    joy->gp = gp;
+
+    return joy;
 }
 
 void
 joystick_standard_close(UNUSED(void *priv))
 {
-    //
+    joy_std_data *joy = (joy_std_data *) priv;
+
+    free(joy);
 }
 
 static uint8_t
 joystick_paddle_read(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if ((JOYSTICK_PRESENT(gp, 0)) && (joystick_state[gp][0].button[0]))
@@ -81,7 +89,8 @@ joystick_paddle_read(void *priv)
 static uint8_t
 joystick_standard_read(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {
@@ -104,7 +113,8 @@ joystick_standard_read(void *priv)
 uint8_t
 joystick_standard_read_2button(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {
@@ -120,7 +130,8 @@ joystick_standard_read_2button(void *priv)
 static uint8_t
 joystick_standard_read_3button(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {
@@ -138,7 +149,8 @@ joystick_standard_read_3button(void *priv)
 uint8_t
 joystick_standard_read_4button(void *priv)
 {
-    uint8_t gp  = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp  = joy->gp;
     uint8_t ret = 0xf0;
 
     if (JOYSTICK_PRESENT(gp, 0)) {
@@ -164,7 +176,8 @@ joystick_standard_write(UNUSED(void *priv))
 static int
 joystick_paddle_read_axis(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     switch (axis) {
         case 0:
@@ -191,7 +204,8 @@ joystick_paddle_read_axis(void *priv, int axis)
 static int
 joystick_standard_read_axis(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     switch (axis) {
         case 0:
@@ -218,7 +232,8 @@ joystick_standard_read_axis(void *priv, int axis)
 static int
 joystick_standard_read_axis_2axis(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -238,7 +253,8 @@ joystick_standard_read_axis_2axis(void *priv, int axis)
 static int
 joystick_standard_read_axis_2axis_t1t2wa(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -260,7 +276,8 @@ joystick_standard_read_axis_2axis_t1t2wa(void *priv, int axis)
 static int
 joystick_standard_read_axis_with_pov(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -293,7 +310,8 @@ joystick_standard_read_axis_with_pov(void *priv, int axis)
 static int
 joystick_standard_read_axis_3axis(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -314,7 +332,8 @@ joystick_standard_read_axis_3axis(void *priv, int axis)
 int
 joystick_standard_read_axis_3axis_throttle(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -335,7 +354,8 @@ joystick_standard_read_axis_3axis_throttle(void *priv, int axis)
 int
 joystick_standard_read_axis_4axis(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -357,7 +377,8 @@ joystick_standard_read_axis_4axis(void *priv, int axis)
 static int
 joystick_standard_read_axis_6button(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
@@ -378,7 +399,8 @@ joystick_standard_read_axis_6button(void *priv, int axis)
 static int
 joystick_standard_read_axis_8button(void *priv, int axis)
 {
-    uint8_t gp = JOYSTICK_GP(priv);
+    joy_std_data *joy = (joy_std_data *) priv;
+    uint8_t gp = joy->gp;
 
     if (!JOYSTICK_PRESENT(gp, 0))
         return AXIS_NOT_PRESENT;
