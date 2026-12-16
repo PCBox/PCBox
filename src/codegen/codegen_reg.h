@@ -281,6 +281,16 @@ enum {
 #    define CODEGEN_TEMP_BASE 0
 #endif
 
+/*Where the 128-bit stack temporary sits, from the block's stack pointer. On
+  arm64 the frame's temporaries are only 16..79: x21-x30 are saved from 80
+  up (codegen_backend_prologue), so a 16-byte access at 80 would overwrite
+  the saved x21/x22. The x86-64 frame has room at 80.*/
+#if defined(__aarch64__) || defined(_M_ARM64)
+#    define CODEGEN_DQ_TEMP_BASE 64
+#else
+#    define CODEGEN_DQ_TEMP_BASE 80
+#endif
+
 #define IREG_TOP_diff_stack_offset (32 + CODEGEN_TEMP_BASE)
 
 static inline int

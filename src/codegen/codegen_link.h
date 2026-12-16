@@ -98,7 +98,9 @@ extern uint16_t codegen_link_site_set[BLOCK_SIZE * CODEGEN_LINK_SLOTS];
 /*Byte offset of the link entry from &block->data[BLOCK_START]: the first
   instruction after the prologue's register saves.*/
 #if defined(__aarch64__) || defined(_M_ARM64)
-#    define CODEGEN_LINK_ENTRY_OFFSET 24
+/*Four STP D (the caller's V8-V15, see codegen_backend_prologue) and six
+  STP X*/
+#    define CODEGEN_LINK_ENTRY_OFFSET 40
 #elif defined(_WIN64)
 /*Eight pushes (12 bytes), the frame (7) and the XMM6-XMM15 saves, all with
   32-bit displacements (9 each for XMM6/XMM7, 10 each for XMM8-XMM15)*/

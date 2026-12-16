@@ -65,7 +65,9 @@ void codegen_lazy_stubs_emit(codeblock_t *block);
 
 /*The AArch64 procedure call standard only preserves the low 64 bits of
   V8-V15 across calls, so 128-bit values cached in host vector registers do
-  not survive the memory slow paths and must be evicted at order barriers.*/
+  not survive the memory slow paths and must be evicted at order barriers.
+  The block is a callee too: its prologue saves those low 64 bits for the C
+  caller and every exit restores them (codegen_backend_arm64.c).*/
 #define CODEGEN_HOST_FP_REGS_PRESERVE_LOW_64_ONLY
 /* Blocks jump straight to their successor when nothing between them needs
    the C loop (codegen_link.h). The option below adds work to every loop

@@ -286,7 +286,8 @@ codegen_ADD_IMM(codeblock_t *block, uop_t *uop)
 static int
 codegen_ADD_LSHIFT(codeblock_t *block, uop_t *uop)
 {
-    host_arm64_ADD_REG(block, uop->dest_reg_a_real, uop->src_reg_a_real, uop->src_reg_b_real, uop->imm_data);
+    host_arm64_ADD_REG(block, HOST_REG_GET(uop->dest_reg_a_real), HOST_REG_GET(uop->src_reg_a_real),
+                       HOST_REG_GET(uop->src_reg_b_real), uop->imm_data);
     return 0;
 }
 
@@ -1740,7 +1741,7 @@ codegen_MMX_ENTER(codeblock_t *block, uop_t *uop)
     branch_ptr = host_arm64_BEQ_(block);
     host_arm64_call(block, x86illegal);
     host_arm64_B(block, codegen_exit_rout);
-    host_arm64_branch_set_offset(branch_ptr, &block->data[block_pos]);
+    host_arm64_branch_set_offset(branch_ptr, &block_write_data[block_pos]);
 
     host_arm64_TST_IMM(block, REG_TEMP, 0x8);
     branch_ptr = host_arm64_BEQ_(block);
@@ -1787,7 +1788,7 @@ codegen_SSE_ENTER(codeblock_t *block, uop_t *uop)
     branch_ptr = host_arm64_BEQ_(block);
     host_arm64_call(block, x86illegal);
     host_arm64_B(block, codegen_exit_rout);
-    host_arm64_branch_set_offset(branch_ptr, &block->data[block_pos]);
+    host_arm64_branch_set_offset(branch_ptr, &block_write_data[block_pos]);
 
     host_arm64_TST_IMM(block, REG_TEMP, 0x8);
     branch_ptr = host_arm64_BEQ_(block);
@@ -2318,7 +2319,7 @@ codegen_MOV(codeblock_t *block, uop_t *uop)
     } else if (REG_IS_Q(dest_size) && REG_IS_Q(src_size)) {
         host_arm64_FMOV_D_D(block, dest_reg, src_reg);
     } else if (REG_IS_DQ(dest_size) && REG_IS_DQ(src_size)) {
-        host_arm64_ORR_REG_V(block, dest_reg, src_reg, src_reg);
+        host_arm64_ORR_REG_V16B(block, dest_reg, src_reg, src_reg);
     } else if (REG_IS_W(dest_size) && REG_IS_L(src_size)) {
         /* Preserve upper destination bits; only replace the architected low 16 bits. */
         host_arm64_BFI(block, dest_reg, src_reg, 0, 16);
