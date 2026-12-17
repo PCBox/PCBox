@@ -6123,7 +6123,7 @@ const machine_t machines[] = {
         .aliases                  = { "" }
     },
     /* Has a Samsung (SEC) V1.4 KBC firmware. */
-    /* TODO: Do kbc_at.c logging to see if the BIOS sends any proprietary commands. */
+    /* TODO: Do kbc_at_ctrl.c logging to see if the BIOS sends any proprietary commands. */
     {
         .name              = "[SCAT] Samsung SPC-4200P",
         .internal_name     = "spc4200p",
@@ -6404,7 +6404,7 @@ const machine_t machines[] = {
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
         .device                   = &pc9801vx_device,
-        .kbd_device               = NULL,
+        .kbd_device               = &keyboard_pc98_device,
         .fdc_device               = &fdc_pc98_device,
         .vid_device               = &pc9801_video_device,
         .snd_device               = NULL,
@@ -9288,7 +9288,7 @@ const machine_t machines[] = {
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
         .device                   = &pc9801da_device,
-        .kbd_device               = NULL,
+        .kbd_device               = &keyboard_pc98_device,
         .fdc_device               = &fdc_pc98_device,
         .vid_device               = &pc9801da_video_device,
         .snd_device               = &pc98_26k_internal_device,
@@ -9458,7 +9458,7 @@ const machine_t machines[] = {
     /* Has IBM PS/2 Type 1 KBC firmware. */
     {
         .name              = "[MCA] IBM PS/2 model 80 (type 2)",
-        .internal_name     = "ibmps2_m80",
+        .internal_name     = "ibmps2_m80_type2",
         .type              = MACHINE_TYPE_386DX,
         .chipset           = MACHINE_CHIPSET_PROPRIETARY,
         .init              = machine_ps2_model_80_type2_init,
@@ -11187,7 +11187,7 @@ const machine_t machines[] = {
         .kbc_device               = &kbc_at_device,
         .kbc_params               = KBC_VEN_AWARD | 0x00424600,
         .nvr_device               = &nvr_at_device,
-        .nvr_params               = NVR_AT,
+        .nvr_params               = NVR_AT_ZERO_DEFAULT,
         .sio_device               = NULL,
         .sio_params               = 0x00000000,
         .kbc_p1                   = 0x000004f0,
@@ -11199,7 +11199,7 @@ const machine_t machines[] = {
         .vid_device               = NULL,
         .snd_device               = NULL,
         .net_device               = NULL,
-        .aliases                  = { "" }
+        .aliases                  = { "Mintek 486/25", "" }
     },
     /* Has Award KBC firmware. */
     {
@@ -13359,7 +13359,7 @@ const machine_t machines[] = {
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
         .device                   = &pc9821ap2_device,
-        .kbd_device               = NULL,
+        .kbd_device               = &keyboard_pc98_device,
         .fdc_device               = &fdc_pc98_device,
         .vid_device               = &pc9821ap2_video_device,
         .snd_device               = &pc98_86_internal_device,
@@ -13410,7 +13410,7 @@ const machine_t machines[] = {
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
         .device                   = &pc9801bx4_device,
-        .kbd_device               = NULL,
+        .kbd_device               = &keyboard_pc98_device,
         .fdc_device               = &fdc_pc98_device,
         .vid_device               = &pc9801bx4_video_device,
         .snd_device               = &pc98_pcm_internal_device,
@@ -13464,7 +13464,7 @@ const machine_t machines[] = {
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
         .device                   = &pc9821xe10_device,
-        .kbd_device               = NULL,
+        .kbd_device               = &keyboard_pc98_device,
         .fdc_device               = &fdc_pc98_device,
         .vid_device               = &pc9821xe10_video_device,
         .snd_device               = &pc98_pcm_internal_device,
@@ -26698,6 +26698,54 @@ const machine_t machines[] = {
         },
         .aliases                  = { "" }
     },
+    {
+        .name              = "[i440FX] AIR P6NDP",
+        .internal_name     = "p6ndp",
+        .type              = MACHINE_TYPE_SOCKET8,
+        .chipset           = MACHINE_CHIPSET_INTEL_440FX,
+        .init              = machine_at_p6ndp_init,
+        .p1_handler        = machine_generic_p1_handler,
+        .gpio_handler      = NULL,
+        .available_flag    = MACHINE_AVAILABLE,
+        .gpio_acpi_handler = NULL,
+        .cpu               = {
+            .package     = CPU_PKG_SOCKET8,
+            .block       = CPU_BLOCK_NONE,
+            .min_bus     = 60000000,
+            .max_bus     = 66666667,
+            .min_voltage = 2500,
+            .max_voltage = 3500,
+            .min_multi   = 1.5,
+            .max_multi   = 8.0
+        },
+        .bus_flags = MACHINE_PCIE | MACHINE_BUS_PS2,
+        .flags     = MACHINE_SCSI | MACHINE_APM,
+        .ram       = {
+            .min  = 2048,
+            .max  = 1048576,
+            .step = 2048
+        },
+        .nvrmask                  = 127,
+        .jumpered_ecp_dma         = 0,
+        .default_jumpered_ecp_dma = -1,
+        .kbc_device               = &kbc_at_device,
+        .kbc_params               = KBC_VEN_AMI | 0x00004800,
+        .nvr_device               = &nvr_at_device,
+        .nvr_params               = NVR_AT,
+        .sio_device               = NULL,
+        .sio_params               = 0x00000000,
+        .kbc_p1                   = 0x00000cf0,
+        .gpio                     = 0xffffffff,
+        .gpio_acpi                = 0xffffffff,
+        .device                   = &validated_up_apic_board_device,
+        .kbd_device               = NULL,
+        .fdc_device               = NULL,
+        .vid_device               = NULL,
+        .snd_device               = NULL,
+        .net_device               = NULL,
+        .scsi_device              = &aic7880_pci_device,
+        .aliases                  = { "Advanced Integration Research P6NDP", "AIR P6-NDP", "TMC P6NPD", "" }
+    },	
     /* The base board has a Holtek HT6542B with AMIKey-2 ('H') KBC firmware. */
     {
         .name              = "[i440FX] ASUS P/I-P65UP5 (C-P6ND)",
@@ -32831,10 +32879,22 @@ machine_get_fdc_chip_name(int m, char *name, size_t len)
     else if (machines[m].fdc_device != NULL)
         snprintf(name, len, "%s", machines[m].fdc_device->name);
 }
+/* The third-party UniCORE PB810 BIOS targets a configuration without the
+   on-board S3 adapter. Keep internal video available for the original BIOSes.
+   Consult the live device BIOS selection so the Settings UI updates promptly. */
+static int
+pb810_unicore22_selected(int m)
+{
+    return !strcmp(machine_get_internal_name_ex(m), "pb810") &&
+           !strcmp(machine_get_nvr_name_ex(m), "pb810_unicore22");
+}
 
 const device_t *
 machine_get_vid_device(int m)
 {
+    if (pb810_unicore22_selected(m))
+        return NULL;
+
     if (machines[m].vid_device)
         return (machines[m].vid_device);
 
@@ -32909,6 +32969,9 @@ machine_has_flags(int m, uintptr_t flags)
 {
     int ret = machines[m].flags & flags;
 
+    if ((flags & MACHINE_VIDEO) && pb810_unicore22_selected(m))
+        ret &= ~MACHINE_VIDEO;
+
     /* Can't have PS/2 ports with an AT KBC. */
     if ((flags & MACHINE_PS2_KBC) &&
         (machines[m].bus_flags & MACHINE_BUS_PS2_PORTS))
@@ -32921,6 +32984,9 @@ uintptr_t
 machine_has_flags_64(int m, uintptr_t flags)
 {
     uintptr_t ret = machines[m].flags & flags;
+
+    if ((flags & MACHINE_VIDEO) && pb810_unicore22_selected(m))
+        ret &= ~MACHINE_VIDEO;
 
     /* Can't have PS/2 ports with an AT KBC. */
     if ((flags & MACHINE_PS2_KBC) &&

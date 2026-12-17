@@ -99,8 +99,8 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING  IN ANY  WAY OUT OF THE USE
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-#define ENABLE_ISAMEM_LOG 1
-#define ISAMEM_DEBUG      1
+//#define ENABLE_ISAMEM_LOG 1
+//#define ISAMEM_DEBUG      1
 
 /* Port 0x61/0x62 hack to allow the RAMpage XT drivers to work on an AT class
    system (isamem_iab.c has its own switch for the IAB PC driver) */
@@ -3908,9 +3908,7 @@ static const struct {
     { &rampagextv1_device  },
     { &a6pakprem_device    },
     { &sixpak286_device    },
-#ifdef USE_ISAMEM_RAMPAGE
-    { &rampageat_device     },
-#endif /* USE_ISAMEM_RAMPAGE */
+    { &rampageat_device    },
     { &lotech_ems_device   },
     { &xtmax_ems_device    },
     { &mplus2_device       },

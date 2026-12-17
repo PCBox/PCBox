@@ -643,13 +643,18 @@ load_monitor_section(const char *name, ini_section_t section)
 }
 
 /* Load "Machine" section. */
+#define CONFIG_UNSUPPORTED_SHOWN 5
 /* What the configuration names that this build does not have: going on
    loads something else in its place (the first machine, or nothing for a
-   card), and saving the configuration then loses what it named. */
-#define CONFIG_UNSUPPORTED_SHOWN 5
+   card), and saving the configuration then loses what it named previously. */
 static ui_unsupported_hardware_t config_unsupported_list[CONFIG_UNSUPPORTED_SHOWN + 1];
-static int  config_unsupported_count   = 0;
 static int  config_unsupported_machine = 0;
+static int  config_unsupported_count   = 0;
+
+/* Keep the old machine name in the configuration until NVR migration succeeds. */
+static int  machine_migration_pending = 0;
+static int  machine_migration_target = -1;
+static char machine_migration_from[128];
 
 static void
 config_unsupported(int kind, const char *name)
@@ -684,15 +689,82 @@ config_ask_unsupported(void)
     return ui_confirm_unsupported_hardware(config_unsupported_list, config_unsupported_count, config_unsupported_machine);
 }
 
+static int
+nvr_name_matches(const char *fn, const char *name)
+{
+    size_t len = strlen(name);
+
+    return !strncmp(fn, name, len) && ((fn[len] == '.') || (fn[len] == '_'));
+}
+
+static int
+nvr_name_matches_other_machine(const char *fn, const char *old_name)
+{
+    int i;
+
+    for (i = 0; i < machine_count(); i++) {
+        const char *name = machines[i].internal_name;
+
+        if ((name == NULL) || !strcmp(name, old_name))
+            continue;
+        if (nvr_name_matches(fn, name))
+            return 1;
+    }
+
+    return 0;
+}
+
+static int
+nvr_copy_file(char *old_fn, char *new_fn)
+{
+    size_t  n;
+    FILE    *f, *g;
+    int     ok = 1;
+    uint8_t buf[4096];
+
+    f = nvr_fopen(old_fn, "rb");
+    if (f == NULL)
+        return -1;
+
+    /* Overwrite any existing file with the new name. */
+    g = nvr_fopen(new_fn, "wb");
+    if (g == NULL) {
+        fclose(f);
+        return -1;
+    }
+
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        if (fwrite(buf, 1, n, g) != n) {
+            ok = 0;
+            break;
+        }
+    }
+    if (ferror(f))
+        ok = 0;
+
+    fclose(f);
+    if (fclose(g) != 0)
+        ok = 0;
+
+    if (!ok) {
+        remove(nvr_path(new_fn));
+        return -1;
+    }
+
+    /* Remove the legacy file after it has been copied successfully. */
+    remove(nvr_path(old_fn));
+
+    return 1;
+}
+
 static void
 load_machine(void)
 {
     ini_section_t cat = ini_find_section(config, "Machine");
-    const char   *p;
     const char   *migrate_from = NULL;
+    const char   *p;
     int           c;
     int           i;
-    int           j;
     int           speed;
     double        multi;
 
@@ -723,8 +795,11 @@ load_machine(void)
         { .old = "gw2kvenus", .new = "vs440fx", .new_bios = "gw2kvenus" },
         { .old = "lgibmx7g", .new = "ms6119", .new_bios = "lgibmx7g" },
         { .old = "apas3", .new = "vim863s", .new_bios = NULL },
+        { .old = "ibmps2_m80", .new = "ibmps2_m80_type2", .new_bios = NULL },
         { 0 }
     };
+
+    machine_migration_pending = 0;
 
     p = ini_section_get_string(cat, "machine", NULL);
     if (p != NULL) {
@@ -759,37 +834,43 @@ load_machine(void)
 
     /* Copy NVR files when migrating a machine to a new NVR name. */
     if (migrate_from && strcmp(migrate_from, machine_get_nvr_name())) {
-        char old_fn[256];
-        c = snprintf(old_fn, sizeof(old_fn), "%s.", migrate_from);
-        char new_fn[256];
-        i = snprintf(new_fn, sizeof(new_fn), "%s.", machine_get_nvr_name());
+        const char *new_nvr = machine_get_nvr_name();
+        size_t      old_len = strlen(migrate_from);
+        int         new_extends_old;
+        int         nvr_ok = 1;
+
+        /* If the new name extends the old one with a delimiter, files
+           already using the new name also match the old prefix. */
+        new_extends_old = !strncmp(new_nvr, migrate_from, old_len) &&
+                          ((new_nvr[old_len] == '.') || (new_nvr[old_len] == '_'));
 
         /* Iterate through NVR files. */
         DIR *dirp = opendir(nvr_path("."));
         if (dirp) {
             struct dirent *entry;
             while ((entry = readdir(dirp))) {
-                /* Check if this file corresponds to the old name. */
-                if (strncmp(entry->d_name, old_fn, c))
+                char new_fn[512];
+
+                /* Match both <name>.* (e.g. .nvr/.bin) and <name>_* (e.g.
+                   _sec.nvr, _apc.nvr, _eisa.nvr, _modem_0.nvr). */
+                if (!nvr_name_matches(entry->d_name, migrate_from))
+                    continue;
+                if (nvr_name_matches_other_machine(entry->d_name, migrate_from))
+                    continue;
+                if (new_extends_old && nvr_name_matches(entry->d_name, new_nvr))
                     continue;
 
-                /* Add extension to the new name. */
-                strcpy(&new_fn[i], &entry->d_name[c]);
-
-                /* Only copy if a file with the new name doesn't already exist. */
-                FILE *g = nvr_fopen(new_fn, "rb");
-                if (g == NULL) {
-                    FILE *f = nvr_fopen(entry->d_name, "rb");
-                    g       = nvr_fopen(new_fn, "wb");
-
-                    uint8_t buf[4096];
-                    while ((j = fread(buf, 1, sizeof(buf), f)))
-                        fwrite(buf, 1, j, g);
-
-                    fclose(f);
-                }
-                fclose(g);
+                snprintf(new_fn, sizeof(new_fn), "%s%s", new_nvr, &entry->d_name[old_len]);
+                if (nvr_copy_file(entry->d_name, new_fn) < 0)
+                    nvr_ok = 0;
             }
+            closedir(dirp);
+        }
+
+        if (!nvr_ok) {
+            machine_migration_pending = 1;
+            machine_migration_target  = machine;
+            snprintf(machine_migration_from, sizeof(machine_migration_from), "%s", migrate_from);
         }
     }
 
@@ -1083,6 +1164,8 @@ load_input_devices(void)
             keyboard_type = KEYBOARD_TYPE_PS55;
         else if (kbd == &keyboard_ax_device)
             keyboard_type = KEYBOARD_TYPE_AX;
+        else if (kbd == &keyboard_pc98_device)
+            keyboard_type = KEYBOARD_TYPE_INTERNAL;
         else if (kbd == &keyboard_lk250_device)
             keyboard_type = KEYBOARD_TYPE_INTERNAL;
         else if (kbd == &keyboard_mindset_device)
@@ -1094,6 +1177,26 @@ load_input_devices(void)
             keyboard_type = KEYBOARD_TYPE_AT;
         else
             keyboard_type = KEYBOARD_TYPE_PC_XT;
+    }
+
+    /* PC-98 keyboard layout configurations from before the host
+       keyboard mapping moved to the keyboard device section. */
+    if (machine_get_kbd_device(machine) == &keyboard_pc98_device) {
+        const device_t *machine_dev = machine_get_device(machine);
+
+        if (machine_dev != NULL) {
+            const int val = config_get_int((char *) machine_dev->name,
+                                           "host_keyboard_layout", -1);
+
+            if (val >= 0) {
+                if (config_get_string((char *) keyboard_pc98_device.name,
+                                      "host_keyboard_layout", NULL) == NULL)
+                    config_set_int((char *) keyboard_pc98_device.name,
+                                   "host_keyboard_layout", val);
+                config_delete_var((char *) machine_dev->name,
+                                  "host_keyboard_layout");
+            }
+        }
     }
 
     p = ini_section_get_string(cat, "keyboard_repeat", NULL);
@@ -4309,7 +4412,10 @@ save_machine(void)
     ini_section_t cat = ini_find_or_create_section(config, "Machine");
     const char   *p;
 
-    p = machine_get_internal_name();
+    if (machine_migration_pending && (machine == machine_migration_target))
+        p = machine_migration_from;
+    else
+        p = machine_get_internal_name();
     ini_section_set_string(cat, "machine", p);
 
     ini_section_set_string(cat, "cpu_family", cpu_f->internal_name);
