@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-16 18:01+0000\n"
+"PO-Revision-Date: 2026-12-17 15:58+0000\n"
 "Last-Translator: DimMan88 <dimman88@hotmail.com>\n"
 "Language-Team: Greek <https://weblate.86box.net/projects/86box/86box/el/>\n"
 "Language: el-GR\n"
@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 5.12.2\n"
+"X-Generator: Weblate 2026.12.2\n"
 "X-Language: el_GR\n"
 "X-Source-Language: en_US\n"
 
@@ -1057,6 +1057,9 @@ msgstr "Εκχώρηση:"
 msgid "Cluster size:"
 msgstr "Μέγεθος συμπλέγματος:"
 
+msgid "Cluster size"
+msgstr ""
+
 msgid "Block Size:"
 msgstr "Μέγεθος Block:"
 
@@ -1172,6 +1175,9 @@ msgstr "Τοποθεσία"
 
 msgid "Name"
 msgstr "Όνομα"
+
+msgid "Name:"
+msgstr ""
 
 msgid "ROM images"
 msgstr "Εικόνες ROM"
@@ -2485,7 +2491,7 @@ msgid "QCOW2 images"
 msgstr "Εικόνες QCOW2"
 
 msgid "Differencing QCOW2 image"
-msgstr ""
+msgstr "Διαφορική εικόνα QCOW2"
 
 msgid "(N/A)"
 msgstr "(Μ/Δ)"
@@ -2730,6 +2736,16 @@ msgstr "Δημιουργία…"
 
 msgid "Host CD/DVD Drive (%1)"
 msgstr "Host CD/DVD Drive (%1)"
+
+msgid "The drive is in use by another application. Close it and select the drive again."
+msgstr ""
+"Η μονάδα χρησιμοποιείται από άλλη εφαρμογή. Κλείστε την και επιλέξτε ξανά τη "
+"μονάδα."
+
+msgid "The drive cannot be opened. See the log for more information."
+msgstr ""
+"Δεν είναι δυνατό το άνοιγμα της μονάδας. Δείτε το αρχείο καταγραφής για "
+"περισσότερες πληροφορίες."
 
 msgid "Unknown Bus"
 msgstr "Άγνωστος δίαυλος"
@@ -6800,4 +6816,89 @@ msgid "Failed to read the parent image."
 msgstr "Αποτυχία ανάγνωσης της γονικής εικόνας."
 
 msgid "The parent image of this disk image cannot be read."
+msgstr ""
+"Δεν είναι δυνατή η ανάγνωση της γονικής εικόνας αυτής της εικόνας δίσκου."
+
+msgid "Merge into parent image"
+msgstr ""
+
+msgid "&Merge into parent image…"
+msgstr ""
+
+msgid "&Bitmaps…"
+msgstr ""
+
+msgid "Everything written to hard disk %1 goes into its parent image:\n%2\n\nOther disk images made on top of that parent will no longer read correctly. Hard disk %1 keeps reading the same data. Continue?"
+msgstr ""
+
+msgid "The disk was merged into its parent image."
+msgstr ""
+
+msgid "Bitmaps of hard disk %1: %2"
+msgstr ""
+
+msgid "Granularity"
+msgstr ""
+
+msgid "Granularity:"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Marked as written"
+msgstr ""
+
+msgid "&Disable"
+msgstr ""
+
+msgid "&Enable"
+msgstr ""
+
+msgid "C&lear"
+msgstr ""
+
+msgid "&Merge into…"
+msgstr ""
+
+msgid "Add bitmap"
+msgstr ""
+
+msgid "Record writes from now on"
+msgstr ""
+
+msgid "Remove bitmap"
+msgstr ""
+
+msgid "Remove bitmap \"%1\"?"
+msgstr ""
+
+msgid "Clear bitmap"
+msgstr ""
+
+msgid "Clear bitmap \"%1\"? It then records only writes from now on."
+msgstr ""
+
+msgid "Merge bitmap"
+msgstr ""
+
+msgid "Add the bits of \"%1\" to:"
+msgstr ""
+
+msgid "Not understood (kept)"
+msgstr ""
+
+msgid "Inconsistent"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "This is not possible here: version 2 images have no bitmaps, bitmaps left inconsistent by another program can only be removed, and while the image has bitmaps that 86Box does not understand, bitmaps can only be removed."
+msgstr ""
+
+msgid "A bitmap of that name already exists."
+msgstr ""
+
+msgid "Bitmap operation failed"
 msgstr ""

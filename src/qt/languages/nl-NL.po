@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-16 21:21+0000\n"
+"PO-Revision-Date: 2026-12-17 19:02+0000\n"
 "Last-Translator: sharkbyte16 <mjacobs74@protonmail.com>\n"
 "Language-Team: Dutch <https://weblate.86box.net/projects/86box/86box/nl/>\n"
 "Language: nl-NL\n"
@@ -1050,6 +1050,9 @@ msgstr "Toewijzing:"
 msgid "Cluster size:"
 msgstr "Clusergrootte:"
 
+msgid "Cluster size"
+msgstr ""
+
 msgid "Block Size:"
 msgstr "Blokgrootte:"
 
@@ -1165,6 +1168,9 @@ msgstr "Locatie"
 
 msgid "Name"
 msgstr "Naam"
+
+msgid "Name:"
+msgstr ""
 
 msgid "ROM images"
 msgstr "ROM-kopieën"
@@ -2469,7 +2475,7 @@ msgid "QCOW2 images"
 msgstr "QCOW2-schijfkopieën"
 
 msgid "Differencing QCOW2 image"
-msgstr ""
+msgstr "QCOW2-verschilschijfkopie"
 
 msgid "(N/A)"
 msgstr "(N/B)"
@@ -2715,6 +2721,12 @@ msgstr "Aanmaken…"
 
 msgid "Host CD/DVD Drive (%1)"
 msgstr "Host CD/DVD-station (%1)"
+
+msgid "The drive is in use by another application. Close it and select the drive again."
+msgstr "Het station is in gebruik door een ander programma. Sluit dat programma en selecteer het station opnieuw."
+
+msgid "The drive cannot be opened. See the log for more information."
+msgstr "Het station kan niet worden geopend. Zie het logboek voor meer informatie."
 
 msgid "Unknown Bus"
 msgstr "Onbekende bus"
@@ -6745,4 +6757,89 @@ msgid "Failed to read the parent image."
 msgstr "Kan de bovenliggende schijfkopie niet lezen."
 
 msgid "The parent image of this disk image cannot be read."
+msgstr ""
+"De bovenliggende schijfkopie van deze schijfkopie kan niet worden gelezen."
+
+msgid "Merge into parent image"
+msgstr ""
+
+msgid "&Merge into parent image…"
+msgstr ""
+
+msgid "&Bitmaps…"
+msgstr ""
+
+msgid "Everything written to hard disk %1 goes into its parent image:\n%2\n\nOther disk images made on top of that parent will no longer read correctly. Hard disk %1 keeps reading the same data. Continue?"
+msgstr ""
+
+msgid "The disk was merged into its parent image."
+msgstr ""
+
+msgid "Bitmaps of hard disk %1: %2"
+msgstr ""
+
+msgid "Granularity"
+msgstr ""
+
+msgid "Granularity:"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Marked as written"
+msgstr ""
+
+msgid "&Disable"
+msgstr ""
+
+msgid "&Enable"
+msgstr ""
+
+msgid "C&lear"
+msgstr ""
+
+msgid "&Merge into…"
+msgstr ""
+
+msgid "Add bitmap"
+msgstr ""
+
+msgid "Record writes from now on"
+msgstr ""
+
+msgid "Remove bitmap"
+msgstr ""
+
+msgid "Remove bitmap \"%1\"?"
+msgstr ""
+
+msgid "Clear bitmap"
+msgstr ""
+
+msgid "Clear bitmap \"%1\"? It then records only writes from now on."
+msgstr ""
+
+msgid "Merge bitmap"
+msgstr ""
+
+msgid "Add the bits of \"%1\" to:"
+msgstr ""
+
+msgid "Not understood (kept)"
+msgstr ""
+
+msgid "Inconsistent"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "This is not possible here: version 2 images have no bitmaps, bitmaps left inconsistent by another program can only be removed, and while the image has bitmaps that 86Box does not understand, bitmaps can only be removed."
+msgstr ""
+
+msgid "A bitmap of that name already exists."
+msgstr ""
+
+msgid "Bitmap operation failed"
 msgstr ""
