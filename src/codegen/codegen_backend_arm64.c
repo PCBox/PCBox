@@ -508,9 +508,9 @@ build_store_misaligned(codeblock_t *block, int size, int is_float, uint32_t *mis
     uint32_t *skip   = NULL;
     uint32_t *charge = NULL;
 
-    /*At most 32 instructions with every MOVX_IMM at four: one chunk, so the
+    /*At most 40 instructions with every MOVX_IMM at four: one chunk, so the
       short branches reach*/
-    codegen_alloc(block, 136);
+    codegen_alloc(block, 168);
     host_arm64_branch_set_offset(misaligned_offset, &block_write_data[block_pos]);
 
     /*The last byte is in the next page when bit 12 differs*/
@@ -522,6 +522,11 @@ build_store_misaligned(codeblock_t *block, int size, int is_float, uint32_t *mis
 
     host_arm64_MOVX_IMM(block, REG_X2, (uint64_t) &high_page);
     host_arm64_STRB_IMM(block, REG_WZR, REG_X2, 0);
+    /*writememwl/ll/ql set mem_logical_addr on this branch as they do on the
+      C path; a chipset RAM handler reached later adds its lookup entry from
+      it*/
+    host_arm64_MOVX_IMM(block, REG_X2, (uint64_t) &mem_logical_addr);
+    host_arm64_STR_IMM_W(block, REG_W0, REG_X2, 0);
 
     if (size != 8) {
         host_arm64_MOVX_IMM(block, REG_X2, (uint64_t) &cpu_cyrix_alignment);
@@ -2530,6 +2535,10 @@ codegen_backend_init(void)
     host_arm64_LDP_POSTIDX_X(block, REG_X25, REG_X26, REG_XSP, 16);
     host_arm64_LDP_POSTIDX_X(block, REG_X27, REG_X28, REG_XSP, 16);
     host_arm64_LDP_POSTIDX_X(block, REG_X29, REG_X30, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V14, REG_V15, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V12, REG_V13, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V10, REG_V11, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V8, REG_V9, REG_XSP, 16);
     host_arm64_RET(block, REG_X30);
 
     /*As codegen_gpf_rout, but raises #SS(0), for stack limit violations.*/
@@ -2677,15 +2686,28 @@ codegen_backend_prologue(codeblock_t *block)
 
     /*Entry code*/
 
+    /*The caller's V8-V15: AAPCS64 and Windows ARM64 both make their low 64
+      bits the callee's, and V8-V15 are the host x87 registers. Save them
+      before the block can load a guest value into one, above the frame the
+      temporaries and x19-x30 use, so every stack offset below stays put.*/
+    host_arm64_STP_PREIDX_D(block, REG_V8, REG_V9, REG_XSP, -16);
+    host_arm64_STP_PREIDX_D(block, REG_V10, REG_V11, REG_XSP, -16);
+    host_arm64_STP_PREIDX_D(block, REG_V12, REG_V13, REG_XSP, -16);
+    host_arm64_STP_PREIDX_D(block, REG_V14, REG_V15, REG_XSP, -16);
     host_arm64_STP_PREIDX_X(block, REG_X29, REG_X30, REG_XSP, -16);
     host_arm64_STP_PREIDX_X(block, REG_X27, REG_X28, REG_XSP, -16);
     host_arm64_STP_PREIDX_X(block, REG_X25, REG_X26, REG_XSP, -16);
     host_arm64_STP_PREIDX_X(block, REG_X23, REG_X24, REG_XSP, -16);
     host_arm64_STP_PREIDX_X(block, REG_X21, REG_X22, REG_XSP, -16);
     /*Stack offsets 16-31 = integer temps, 32 = FPU TOP diff,
-      40-55 = FP temps, 64-79 = 128-bit temp*/
+      40-63 = FP temps, 64-79 = 128-bit temp*/
     host_arm64_STP_PREIDX_X(block, REG_X19, REG_X20, REG_XSP, -80);
 
+#    ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
+    if (block_pos != BLOCK_START + CODEGEN_LINK_ENTRY_OFFSET)
+        fatal("codegen_backend_prologue - link entry at %i\n", block_pos);
+    link_site = 0;
+#    endif
     host_arm64_MOVX_IMM(block, REG_CPUSTATE, (uint64_t) &cpu_state);
 
 #    ifdef CODEGEN_CHAIN
@@ -3113,6 +3135,10 @@ codegen_backend_epilogue(codeblock_t *block)
     host_arm64_LDP_POSTIDX_X(block, REG_X25, REG_X26, REG_XSP, 16);
     host_arm64_LDP_POSTIDX_X(block, REG_X27, REG_X28, REG_XSP, 16);
     host_arm64_LDP_POSTIDX_X(block, REG_X29, REG_X30, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V14, REG_V15, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V12, REG_V13, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V10, REG_V11, REG_XSP, 16);
+    host_arm64_LDP_POSTIDX_D(block, REG_V8, REG_V9, REG_XSP, 16);
     host_arm64_RET(block, REG_X30);
 
     codegen_lazy_stubs_emit(block);

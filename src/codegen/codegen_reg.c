@@ -262,7 +262,7 @@ struct
     [IREG_temp1d] = { REG_DOUBLE,        (void *) (48 + CODEGEN_TEMP_BASE),  REG_FP,      REG_VOLATILE },
     [IREG_temp2d] = { REG_DOUBLE,        (void *) (56 + CODEGEN_TEMP_BASE),  REG_FP,      REG_VOLATILE },
 
-    [IREG_temp0dq] = { REG_DQWORD,        (void *) (80 + CODEGEN_TEMP_BASE),                        REG_FP,      REG_VOLATILE },
+    [IREG_temp0dq] = { REG_DQWORD,        (void *) (CODEGEN_DQ_TEMP_BASE + CODEGEN_TEMP_BASE),      REG_FP,      REG_VOLATILE },
 };
 
 static const uint8_t native_requested_sizes[10][8] = 
