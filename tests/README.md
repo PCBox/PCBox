@@ -51,6 +51,14 @@ strides and truncated DMA limits. Run with `ctest --test-dir build -R NV4.Sync2D
 
 ## Summary of current tests
 
+# Everex ISA memory
+
+Build `isamem_everex_tests` with `BUILD_TESTING=ON`, then run
+`ctest --test-dir build -R '^isamem_everex$' --output-on-failure`.
+It exercises the EV-178 controller probe, translation banks, backfill and
+installed-memory limits, and EV-158A EMS allocation, with stubbed memory
+mappings and I/O registration. It does not boot DOS or run Everex software.
+
 # Creative GamePad protocol
 
 Build `joystick_cobra_tests` with `BUILD_TESTING=ON`, then run
@@ -68,8 +76,8 @@ Build `hdd_image_tests` with `BUILD_TESTING=ON`, then run
 The tests use the production QCOW2 backend and hard disk image layer on
 temporary files: model-based random I/O, metadata growth, backing files,
 corrupt metadata, internal snapshots made by `qemu-img`, repair,
-subclusters, data files, discard, compressed writes, bitmaps (kept and
-managed), commit and relink; encrypted images are refused. With `qemu-img` installed they also check every
+subclusters, data files, discard, compressed writes, keeping bitmaps up to
+date and relink; encrypted images are refused. With `qemu-img` installed they also check every
 image with `qemu-img check` and compare contents with QEMU. See
 `tests/disk/README.md`.
 
