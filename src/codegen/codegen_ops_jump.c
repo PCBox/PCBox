@@ -524,7 +524,7 @@ retf_pm(codeblock_t *block, ir_data_t *ir, uint32_t op_pc, int is32, int has_imm
   block runs, PE and VM are those seen here and oldcpl is the CPL the load
   leaves, so no ring 3 flush is due and oldcpl is kept, and the held lookup
   entries are left alone (V86: CPL 3 after the load; real mode: none held);
-  any other case calls loadcs()*/
+  any other case calls loadcs(). The checks use temp2*/
 static void
 retf_load_cs_rm(ir_data_t *ir)
 {
@@ -670,12 +670,8 @@ ropRETF_imm_16(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), UNUSED
     if ((msw & 1) && !(cpu_state.eflags & VM_FLAG))
         return retf_pm(block, ir, op_pc, 0, 1);
 
-    if (block->flags & CODEBLOCK_NO_IMMEDIATES) {
-        LOAD_IMMEDIATE_FROM_RAM_16(block, ir, IREG_temp2_W, cs + op_pc);
-    }
-    else {
+    if (!(block->flags & CODEBLOCK_NO_IMMEDIATES))
         offset = fastreadw(cs + op_pc);
-    }
     uop_MOV_IMM(ir, IREG_oldpc, cpu_state.oldpc);
 
     if (stack32) {
@@ -697,6 +693,8 @@ ropRETF_imm_16(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), UNUSED
         uop_MOVZX(ir, IREG_pc, IREG_temp0_W);
     retf_load_cs_rm(ir);
     if (block->flags & CODEBLOCK_NO_IMMEDIATES) {
+        /*Read after the CS load, whose compiled checks use temp2*/
+        LOAD_IMMEDIATE_FROM_RAM_16(block, ir, IREG_temp2_W, cs + op_pc);
         if (stack32)
         {
             uop_MOVZX(ir, IREG_temp2, IREG_temp2_W);
@@ -725,12 +723,8 @@ ropRETF_imm_32(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), UNUSED
     if ((msw & 1) && !(cpu_state.eflags & VM_FLAG))
         return retf_pm(block, ir, op_pc, 1, 1);
 
-    if (block->flags & CODEBLOCK_NO_IMMEDIATES) {
-        LOAD_IMMEDIATE_FROM_RAM_16(block, ir, IREG_temp2_W, cs + op_pc);
-    }
-    else {
+    if (!(block->flags & CODEBLOCK_NO_IMMEDIATES))
         offset = fastreadw(cs + op_pc);
-    }
     uop_MOV_IMM(ir, IREG_oldpc, cpu_state.oldpc);
 
     /*CS is read as the dword the op reads, its low word kept: a fault on
@@ -748,6 +742,8 @@ ropRETF_imm_32(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), UNUSED
     uop_MOV(ir, IREG_pc, IREG_temp0);
     retf_load_cs_rm(ir);
     if (block->flags & CODEBLOCK_NO_IMMEDIATES) {
+        /*Read after the CS load, whose compiled checks use temp2*/
+        LOAD_IMMEDIATE_FROM_RAM_16(block, ir, IREG_temp2_W, cs + op_pc);
         if (stack32)
         {
             uop_MOVZX(ir, IREG_temp2, IREG_temp2_W);
