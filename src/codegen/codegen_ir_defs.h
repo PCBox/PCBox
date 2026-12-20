@@ -1184,6 +1184,7 @@ extern int codegen_fp_enter(void);
    charging the cycles accumulated so far on that path only (codegen.c) */
 extern void codegen_exit_on_one(ir_data_t *ir, int reg);
 extern int  codegen_fpu_rc_nearest(ir_data_t *ir);
+extern int  codegen_fpu_rc_any(ir_data_t *ir);
 extern int  codegen_fpu_class_dirty;
 /* A store from an empty ST(0): the interpreter's version, then the block
    ends (codegen.c) */

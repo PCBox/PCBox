@@ -9,12 +9,17 @@
 #include <QVariant>
 #include <QTableWidget>
 
-class QComboBox;
-class QPushButton;
-
 namespace Ui {
 class SettingsInput;
 }
+
+class SettingsCompleter;
+struct joystick_state_t;
+
+/* The state whose axis mapping a slot has for joystick type `type` on host
+   pad `plat_nr`: the current one, or the one the Settings dialog opened
+   with; nullptr when neither was made for that type and pad. */
+const joystick_state_t *settings_input_axis_mapping(int type, int gameport_nr, int joystick_nr, int plat_nr);
 
 class SettingsInput : public QWidget {
     Q_OBJECT
@@ -58,18 +63,7 @@ private:
     int                mouseType = 0;
     int                tabletType = 0;
     int                joystickType = 0;
-    int                joystick2Type = 0;
-    int                gameport_card_config_changed = 0;
-
-    /* The second game port's joystick and the game port card, made here
-       beside the first joystick's controls. */
-    QComboBox         *comboBoxJoystick1;
-    QPushButton       *joystick1Buttons[4];
-    QComboBox         *comboBoxGameportCard;
-    QPushButton       *pushButtonConfigureGameportCard;
-
-    void fillJoysticks(QComboBox *cbox, int current);
-    void joystickChosen(int gameport);
+    bool               joystickSaved = false;
 
     int                machineId = 0;
 
