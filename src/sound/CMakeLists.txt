@@ -285,4 +285,9 @@ if(SERIALPORT_FOUND OR DEFINED LIBSERIALPORT_ROOT)
 endif()
 
 add_subdirectory(resid-fp)
+<<<<<<< HEAD
 target_link_libraries(PCBox resid-fp)
+=======
+set_property(SOURCE snd_resid.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}/resid-fp")
+target_link_libraries(86Box resid-fp)
+>>>>>>> 64e6f20a9551980460aeebea98f8b743d9cc508c

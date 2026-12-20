@@ -6694,23 +6694,8 @@ msgstr "双通道"
 msgid "FM interrupt (SW5/SW6)"
 msgstr "FM 中断 (SW5/SW6)"
 
-msgid "INT0 (IRQ 3)"
-msgstr "INT0 (IRQ 3)"
-
-msgid "INT41 (IRQ 10)"
-msgstr "INT41 (IRQ 10)"
-
-msgid "INT5 (IRQ 12)"
-msgstr "INT5 (IRQ 12)"
-
-msgid "INT6 (IRQ 13)"
-msgstr "INT6 (IRQ 13)"
-
 msgid "PCM interrupt (SW8/SW9)"
 msgstr "PCM 中断 (SW8/SW9)"
-
-msgid "INT1 (IRQ 5)"
-msgstr "INT1 (IRQ 5)"
 
 msgid "Enable MIDI interrupt (SW10 off)"
 msgstr "启用 MIDI 中断 (关闭 SW10)"
@@ -6777,3 +6762,12 @@ msgstr "无法读取父镜像。"
 
 msgid "The parent image of this disk image cannot be read."
 msgstr "无法读取当前磁盘镜像的父镜像。"
+
+msgid "SB IRQ"
+msgstr "SB IRQ"
+
+msgid "SCSI address"
+msgstr "SCSI 地址"
+
+msgid "SCSI IRQ"
+msgstr "SCSI IRQ"

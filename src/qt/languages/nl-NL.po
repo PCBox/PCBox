@@ -6833,23 +6833,8 @@ msgstr "Twee kanalen"
 msgid "FM interrupt (SW5/SW6)"
 msgstr "FM-interrupt (SW5/SW6)"
 
-msgid "INT0 (IRQ 3)"
-msgstr "INT0 (IRQ 3)"
-
-msgid "INT41 (IRQ 10)"
-msgstr "INT41 (IRQ 10)"
-
-msgid "INT5 (IRQ 12)"
-msgstr "INT5 (IRQ 12)"
-
-msgid "INT6 (IRQ 13)"
-msgstr "INT6 (IRQ 13)"
-
 msgid "PCM interrupt (SW8/SW9)"
 msgstr "PCM-interrupt (SW8/SW9)"
-
-msgid "INT1 (IRQ 5)"
-msgstr "INT1 (IRQ 5)"
 
 msgid "Enable MIDI interrupt (SW10 off)"
 msgstr "MIDI-interrupt inschakelen (SW10 uit)"
@@ -6922,3 +6907,12 @@ msgstr "Kan de bovenliggende schijfkopie niet lezen."
 msgid "The parent image of this disk image cannot be read."
 msgstr ""
 "De bovenliggende schijfkopie van deze schijfkopie kan niet worden gelezen."
+
+msgid "SB IRQ"
+msgstr ""
+
+msgid "SCSI address"
+msgstr ""
+
+msgid "SCSI IRQ"
+msgstr ""
