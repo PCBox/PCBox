@@ -35,6 +35,7 @@ add_executable(PCBox
     acpi.c
     apm.c
     dma.c
+    dma_i8257.c
     ddma.c
     nmi.c
     pci_dummy.c

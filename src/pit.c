@@ -1891,6 +1891,10 @@ pit_set_clock(uint64_t clock)
         xt_cpu_multi = 3ULL;
 
         switch (cpu_s->rspeed) {
+            case 4915200:
+                /* EC 1834: 14.7456 MHz crystal, CPU at a third of it. */
+                cpuclock = 14745600.0;
+                break;
             case 6000000:
                 /* 6 MHz 80186/80188 core with xt_cpu_multi = 3. */
                 cpuclock = 18000000.0;
@@ -1960,6 +1964,12 @@ pit_set_clock(uint64_t clock)
     || (machines[machine].init == machine_xt_ibm5535_init)) {
         PITCONSTD = (cpuclock / 2000000.0); /* CLK input 2.0 MHz */
         PITCONST  = (uint64_t) (PITCONSTD * (double) (1ULL << 32));
+    }
+
+    /* The EC 1834 divides its 14.7456 MHz crystal by 12: 1.2288 MHz. */
+    if (machines[machine].init == machine_xt_ec1834_init) {
+        PITCONSTD = 12.0;
+        PITCONST  = (12ULL << 32ULL);
     }
 
     xt_cpu_multi <<= 32ULL;
