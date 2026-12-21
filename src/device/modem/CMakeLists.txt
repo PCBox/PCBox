@@ -40,7 +40,7 @@ target_sources(dev PRIVATE
 )
 
 add_subdirectory(v90modem)
-target_link_libraries(86Box v90modem)
+target_link_libraries(PCBox v90modem)
 
 if(SOFTMODEM)
     target_sources(dev PRIVATE modem_softmodem.c)
