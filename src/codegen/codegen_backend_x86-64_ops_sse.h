@@ -19,6 +19,8 @@ void host_x86_CVTTPS2DQ_XREG_XREG(codeblock_t *block, int dst_reg, int src_reg);
 
 void host_x86_CVTSD2SI_REG_XREG(codeblock_t *block, int dst_reg, int src_reg);
 void host_x86_CVTSD2SI_REG64_XREG(codeblock_t *block, int dst_reg, int src_reg);
+void host_x86_CVTTSD2SI_REG_XREG(codeblock_t *block, int dst_reg, int src_reg);
+void host_x86_CVTTSD2SI_REG64_XREG(codeblock_t *block, int dst_reg, int src_reg);
 void host_x86_CVTSD2SS_XREG_XREG(codeblock_t *block, int dst_reg, int src_reg);
 void host_x86_CVTSS2SI_REG_XREG(codeblock_t *block, int dst_reg, int src_reg);
 void host_x86_CVTTSS2SI_REG_XREG(codeblock_t *block, int dst_reg, int src_reg);

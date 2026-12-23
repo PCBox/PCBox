@@ -211,11 +211,7 @@ RecompOpFn recomp_opcodes_0f[512] = {
 /*c0*/  ropXADD_b,      ropXADD_w,      X86_CMPPS,      ropMOVNTI,      X86_PINSRW,     X86_PEXTRW,     X86_SHUFPS,     NULL,           ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,
 /*d0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     X86_PADDQ,      ropPMULLW,      X86_MOVQ_XMM,   X86_PMOVMSKB,   ropPSUBUSB,     ropPSUBUSW,     X86_PMINUB,     ropPAND,        ropPADDUSB,     ropPADDUSW,     X86_PMAXUB,     ropPANDN,
 /*e0*/  X86_PAVGB,      X86_PSHIFT,     X86_PSHIFT,     X86_PAVGW,      X86_PMULHUW,    ropPMULHW,      NULL,           X86_MOVAPS_D_R, ropPSUBSB,      ropPSUBSW,      X86_PMINSW,     ropPOR,         ropPADDSB,      ropPADDSW,      X86_PMAXSW,     ropPXOR,
-#if defined __ARM_EABI__ || defined _ARM_ || defined _M_ARM || defined __aarch64__ || defined _M_ARM64
-/*f0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     NULL,           NULL,           NULL,           NULL,           ropPSUBB,       ropPSUBW,       ropPSUBD,       NULL,           ropPADDB,       ropPADDW,       ropPADDD,       NULL,
-#else
 /*f0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     X86_PMULUDQ,    ropPMADDWD,     X86_PSADBW,     X86_MASKMOVDQU, ropPSUBB,       ropPSUBW,       ropPSUBD,       X86_PSUBQ,      ropPADDB,       ropPADDW,       ropPADDD,       NULL,
-#endif
 
         /*32-bit data*/
 /*      00              01              02              03              04              05              06              07              08              09              0a              0b              0c              0d              0e              0f*/
@@ -237,11 +233,7 @@ RecompOpFn recomp_opcodes_0f[512] = {
 /*c0*/  ropXADD_b,      ropXADD_l,      X86_CMPPS,      ropMOVNTI,      X86_PINSRW,     X86_PEXTRW,     X86_SHUFPS,     NULL,           ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,       ropBSWAP,
 /*d0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     X86_PADDQ,      ropPMULLW,      X86_MOVQ_XMM,   X86_PMOVMSKB,   ropPSUBUSB,     ropPSUBUSW,     X86_PMINUB,     ropPAND,        ropPADDUSB,     ropPADDUSW,     X86_PMAXUB,     ropPANDN,
 /*e0*/  X86_PAVGB,      X86_PSHIFT,     X86_PSHIFT,     X86_PAVGW,      X86_PMULHUW,    ropPMULHW,      NULL,           X86_MOVAPS_D_R, ropPSUBSB,      ropPSUBSW,      X86_PMINSW,     ropPOR,         ropPADDSB,      ropPADDSW,      X86_PMAXSW,     ropPXOR,
-#if defined __ARM_EABI__ || defined _ARM_ || defined _M_ARM || defined __aarch64__ || defined _M_ARM64
-/*f0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     NULL,           NULL,           NULL,           NULL,           ropPSUBB,       ropPSUBW,       ropPSUBD,       NULL,           ropPADDB,       ropPADDW,       ropPADDD,       NULL,
-#else
 /*f0*/  NULL,           X86_PSHIFT,     X86_PSHIFT,     X86_PSHIFT,     X86_PMULUDQ,    ropPMADDWD,     X86_PSADBW,     X86_MASKMOVDQU, ropPSUBB,       ropPSUBW,       ropPSUBD,       X86_PSUBQ,      ropPADDB,       ropPADDW,       ropPADDD,       NULL,
-#endif
     // clang-format on
 };
 

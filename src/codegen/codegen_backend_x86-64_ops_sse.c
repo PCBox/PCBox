@@ -220,6 +220,16 @@ host_x86_CVTSD2SI_REG64_XREG(codeblock_t *block, int dst_reg, int src_reg)
     sse_op_reg_reg_w(block, 0xf2, 1, 0x2d, dst_reg, src_reg); /*CVTSD2SI dst_reg, src_reg*/
 }
 void
+host_x86_CVTTSD2SI_REG_XREG(codeblock_t *block, int dst_reg, int src_reg)
+{
+    emit_rr(block, 0xf2, 0, 0, 2, 0x0f2c, dst_reg, src_reg); /*CVTTSD2SI dst_reg, src_reg*/
+}
+void
+host_x86_CVTTSD2SI_REG64_XREG(codeblock_t *block, int dst_reg, int src_reg)
+{
+    emit_rr(block, 0xf2, 1, 0, 2, 0x0f2c, dst_reg, src_reg); /*CVTTSD2SI dst_reg, src_reg*/
+}
+void
 host_x86_CVTSD2SS_XREG_XREG(codeblock_t *block, int dst_reg, int src_reg)
 {
     sse_op_reg_reg(block, 0xf2, 0x5a, dst_reg, src_reg); /*CVTSD2SS dst_reg, src_reg*/

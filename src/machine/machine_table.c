@@ -3921,7 +3921,10 @@ const machine_t machines[] = {
         .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_SOUND | MACHINE_SOUND_FIXED | MACHINE_SASI,
         .ram       = {
             .min  = 64, /* Mindset DOS 2.11 can't boot with 32KB of RAM */
-            .max  = 256,
+            .max  = 512, /* Schematics decode 00000h-7FFFFh and BIOS v1.07 probes up to 512 KB;
+                            evidenced by the Mindset 128K Memory Module (100509-001 / PWA 100466,
+                            switch for System Unit only vs. Expansion Unit) and the Mindset II
+                            (M1000II) rear 512 KB memory module. */
             .step = 32
         },
         .nvrmask                  = 15,
@@ -9881,7 +9884,7 @@ const machine_t machines[] = {
         .gpio_acpi_handler = NULL,
         .cpu               = {
             .package     = CPU_PKG_386DX | CPU_PKG_SOCKET3,
-            .block       = CPU_BLOCK_NONE,
+            .block       = CPU_BLOCK(CPU_P24T),
             .min_bus     = 25000000,
             .max_bus     = 50000000,
             .min_voltage = 3300,
@@ -9908,7 +9911,7 @@ const machine_t machines[] = {
         .kbc_p1                   = 0x000004f0,
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
-        .device                   = NULL,
+        .device                   = &exp4349_device,
         .kbd_device               = NULL,
         .fdc_device               = &fdc_at_device,
         .vid_device               = NULL,
