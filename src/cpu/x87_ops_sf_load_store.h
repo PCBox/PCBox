@@ -290,7 +290,7 @@ sf_FLDs_a16(uint32_t fetchdat)
         FPU_stack_overflow(fetchdat);
         goto next_ins;
     }
-    status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+    status   = i387cw_to_sf_status(i387_get_control_word());
     result   = f32_to_extF80(load_reg, &status);
     unmasked = FPU_exception(fetchdat, status.softfloat_exceptionFlags, 0);
     if (!(unmasked & FPU_CW_Invalid)) {
@@ -324,7 +324,7 @@ sf_FLDs_a32(uint32_t fetchdat)
         FPU_stack_overflow(fetchdat);
         goto next_ins;
     }
-    status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+    status   = i387cw_to_sf_status(i387_get_control_word());
     result   = f32_to_extF80(load_reg, &status);
     unmasked = FPU_exception(fetchdat, status.softfloat_exceptionFlags, 0);
     if (!(unmasked & FPU_CW_Invalid)) {
@@ -359,7 +359,7 @@ sf_FLDd_a16(uint32_t fetchdat)
         FPU_stack_overflow(fetchdat);
         goto next_ins;
     }
-    status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+    status   = i387cw_to_sf_status(i387_get_control_word());
     result   = f64_to_extF80(load_reg, &status);
     unmasked = FPU_exception(fetchdat, status.softfloat_exceptionFlags, 0);
     if (!(unmasked & FPU_CW_Invalid)) {
@@ -393,7 +393,7 @@ sf_FLDd_a32(uint32_t fetchdat)
         FPU_stack_overflow(fetchdat);
         goto next_ins;
     }
-    status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+    status   = i387cw_to_sf_status(i387_get_control_word());
     result   = f64_to_extF80(load_reg, &status);
     unmasked = FPU_exception(fetchdat, status.softfloat_exceptionFlags, 0);
     if (!(unmasked & FPU_CW_Invalid)) {
@@ -512,7 +512,7 @@ sf_FISTiw_a16(uint32_t fetchdat)
             goto next_ins;
         }
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i16(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -547,7 +547,7 @@ sf_FISTiw_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i16(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -582,7 +582,7 @@ sf_FISTPiw_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i16(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -619,7 +619,7 @@ sf_FISTPiw_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i16(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -878,7 +878,7 @@ sf_FISTil_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i32_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -913,7 +913,7 @@ sf_FISTil_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i32_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -948,7 +948,7 @@ sf_FISTPil_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i32_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -985,7 +985,7 @@ sf_FISTPil_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i32_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -1022,7 +1022,7 @@ sf_FISTPiq_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i64_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -1059,7 +1059,7 @@ sf_FISTPiq_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_i64_normal(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -1101,7 +1101,7 @@ sf_FBSTP_PACKED_BCD_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         reg      = FPU_read_regi(0);
         save_val = extF80_to_i64_normal(reg, &status);
         sign     = extF80_sign(reg);
@@ -1167,7 +1167,7 @@ sf_FBSTP_PACKED_BCD_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         reg      = FPU_read_regi(0);
         save_val = extF80_to_i64_normal(reg, &status);
         sign     = extF80_sign(reg);
@@ -1229,7 +1229,7 @@ sf_FSTs_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f32(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -1264,7 +1264,7 @@ sf_FSTs_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f32(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -1299,7 +1299,7 @@ sf_FSTPs_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f32(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -1337,7 +1337,7 @@ sf_FSTPs_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f32(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -1375,7 +1375,7 @@ sf_FSTd_a16(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f64(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -1410,7 +1410,7 @@ sf_FSTd_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f64(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
@@ -1446,7 +1446,7 @@ sf_FSTPd_a16(uint32_t fetchdat)
             goto next_ins;
         }
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f64(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1)) {
             goto next_ins;
@@ -1484,7 +1484,7 @@ sf_FSTPd_a32(uint32_t fetchdat)
         if (!is_IA_masked())
             goto next_ins;
     } else {
-        status   = i387cw_to_softfloat_status_word(i387_get_control_word());
+        status   = i387cw_to_sf_status(i387_get_control_word());
         save_reg = extF80_to_f64(FPU_read_regi(0), &status);
         if (FPU_exception(fetchdat, status.softfloat_exceptionFlags, 1))
             goto next_ins;
