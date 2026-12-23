@@ -4925,6 +4925,21 @@ codegen_direct_read_64(codeblock_t *block, int host_reg, void *p)
         fatal("codegen_direct_read_double - not in range\n");
 }
 void
+codegen_direct_read_128(codeblock_t *block, int host_reg, void *p)
+{
+    int offset = (uintptr_t) p - (uintptr_t) &cpu_state;
+
+    if (in_range12_dq(offset))
+        host_arm64_LDR_IMM_F128(block, host_reg, REG_CPUSTATE, offset);
+    else if (offset >= 0) {
+        /*The scaled immediate form needs a 16 byte aligned offset, which
+          cpu_state does not guarantee, so form the address explicitly*/
+        host_arm64_ADDX_IMM(block, REG_TEMP, REG_CPUSTATE, offset);
+        host_arm64_LDR_IMM_F128(block, host_reg, REG_TEMP, 0);
+    } else
+        fatal("codegen_direct_read_128 - not in range\n");
+}
+void
 codegen_direct_read_pointer(codeblock_t *block, int host_reg, void *p)
 {
     if (in_range12_q((uintptr_t) p - (uintptr_t) &cpu_state))
@@ -4999,6 +5014,21 @@ codegen_direct_write_64(codeblock_t *block, void *p, int host_reg)
         host_arm64_STR_IMM_F64(block, host_reg, REG_CPUSTATE, (uintptr_t) p - (uintptr_t) &cpu_state);
     else
         fatal("codegen_direct_write_double - not in range\n");
+}
+void
+codegen_direct_write_128(codeblock_t *block, void *p, int host_reg)
+{
+    int offset = (uintptr_t) p - (uintptr_t) &cpu_state;
+
+    if (in_range12_dq(offset))
+        host_arm64_STR_IMM_F128(block, host_reg, REG_CPUSTATE, offset);
+    else if (offset >= 0) {
+        /*The scaled immediate form needs a 16 byte aligned offset, which
+          cpu_state does not guarantee, so form the address explicitly*/
+        host_arm64_ADDX_IMM(block, REG_TEMP, REG_CPUSTATE, offset);
+        host_arm64_STR_IMM_F128(block, host_reg, REG_TEMP, 0);
+    } else
+        fatal("codegen_direct_write_128 - not in range\n");
 }
 void
 codegen_direct_write_double(codeblock_t *block, void *p, int host_reg)
@@ -5079,6 +5109,11 @@ codegen_direct_read_double_stack(codeblock_t *block, int host_reg, int stack_off
 {
     host_arm64_LDR_IMM_F64(block, host_reg, REG_XSP, stack_offset);
 }
+void
+codegen_direct_read_128_stack(codeblock_t *block, int host_reg, int stack_offset)
+{
+    host_arm64_LDR_IMM_F128(block, host_reg, REG_XSP, stack_offset);
+}
 
 void
 codegen_direct_write_32_stack(codeblock_t *block, int stack_offset, int host_reg)
@@ -5097,6 +5132,11 @@ void
 codegen_direct_write_double_stack(codeblock_t *block, int stack_offset, int host_reg)
 {
     host_arm64_STR_IMM_F64(block, host_reg, REG_XSP, stack_offset);
+}
+void
+codegen_direct_write_128_stack(codeblock_t *block, int stack_offset, int host_reg)
+{
+    host_arm64_STR_IMM_F128(block, host_reg, REG_XSP, stack_offset);
 }
 
 void
