@@ -128,7 +128,6 @@ extern codeblock_t *codeblock;
 
 extern uint32_t *codeblock_hash;
 
-<<<<<<< HEAD
 /* Keep a second candidate for each hash. Block zero is reserved as the
    invalid entry. Block numbers are full width: BLOCK_SIZE is 0x20000 on
    x86-64, so a 16-bit number would name the wrong block. */
@@ -162,12 +161,11 @@ codeblock_hash_remove(uint32_t hash, uint32_t block_nr)
     } else if (entries[1] == block_nr)
         entries[1] = 0;
 }
-=======
+
 /*A block's entry in codeblock_hash[]. The FPU rounding and precision bits of
   the status are part of it: the same code compiled under two control words
   gets two entries, instead of the two replacing each other*/
 #define BLOCK_HASH(phys, status) (HASH(phys) ^ (((status) & (CPU_STATUS_FPU_PC24 | CPU_STATUS_FPU_RC_NZ)) << 10))
->>>>>>> 9a0c0ee50909a68b0d7bb8379c54a9e78adc0f08
 
 extern uint8_t *block_write_data;
 
