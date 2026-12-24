@@ -60,6 +60,8 @@ ropPAND(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), uint32_t fetc
             }
         }
 
+    codegen_mmx_written(ir, dest_reg);
+
     return op_pc + 1;
 }
 uint32_t
@@ -105,6 +107,8 @@ ropPANDN(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), uint32_t fet
             uop_ANDN(ir, IREG_XMM(dest_reg), IREG_XMM(dest_reg), IREG_temp0_DQ);
         }
     }
+
+    codegen_mmx_written(ir, dest_reg);
 
     return op_pc + 1;
 }
@@ -152,6 +156,8 @@ ropPOR(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), uint32_t fetch
         }
     }
 
+    codegen_mmx_written(ir, dest_reg);
+
     return op_pc + 1;
 }
 uint32_t
@@ -197,6 +203,8 @@ ropPXOR(codeblock_t *block, ir_data_t *ir, UNUSED(uint8_t opcode), uint32_t fetc
             uop_XOR(ir, IREG_XMM(dest_reg), IREG_XMM(dest_reg), IREG_temp0_DQ);
         }
     }
+
+    codegen_mmx_written(ir, dest_reg);
 
     return op_pc + 1;
 }

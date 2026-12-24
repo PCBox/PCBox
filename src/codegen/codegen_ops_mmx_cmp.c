@@ -61,6 +61,7 @@
             } \
         } \
                                                                                                    \
+        codegen_mmx_written(ir, dest_reg);                                                         \
         return op_pc + 1;                                                                          \
     }
 

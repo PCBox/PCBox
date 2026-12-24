@@ -340,6 +340,13 @@ fpu_sf_report_exception(void)
 
     return raised;
 }
+uint32_t sf_jit_guard;
+
+void
+sf_jit_guard_update(void)
+{
+    sf_jit_guard = (fpu_state.swd & FPU_SW_Summary) | fpu_ignne | (cr0 & 0xc);
+}
 
 static uint16_t
 FPU_exception_record(uint16_t exceptions, int store)
@@ -363,6 +370,7 @@ FPU_exception_record(uint16_t exceptions, int store)
         if (!(fpu_state.swd & FPU_SW_Summary))
             fpu_sf_new_exc = 1;
         fpu_state.swd |= (FPU_SW_Summary | FPU_SW_Backward);
+        sf_jit_guard = 1;
     }
 
     if (exceptions & FPU_EX_Invalid) {

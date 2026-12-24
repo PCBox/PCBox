@@ -42,6 +42,8 @@ ropPshift_imm(codeblock_t *block, ir_data_t *ir, uint8_t opcode, uint32_t fetchd
     int dest = op_sse_xmm ? IREG_XMM(fetchdat & 7) : IREG_MM(fetchdat & 7);
     codegen_mark_code_present(block, cs + op_pc, 2);
     uop_gen_reg_dst_src_imm(shift, ir, dest, dest, count);
+    if (!op_sse_xmm)
+        codegen_mmx_written(ir, fetchdat & 7);
     return op_pc + 2;
 }
 

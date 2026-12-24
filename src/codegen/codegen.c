@@ -54,6 +54,7 @@ static struct {
     int      TOP;
     int      flags_op;
     int      fpu_entered;  /*codegen_fpu_entered as the instruction was compiled*/
+    int      mmx_entered;  /*codegen_mmx_entered as the instruction was compiled*/
     int      fpu_es_check; /*codegen_fpu_es_check as the instruction was compiled*/
     uint8_t  tag_valid;    /*codegen_fpu_tag_valid as the instruction was compiled*/
     uint8_t  tag_empty;    /*codegen_fpu_tag_empty as the instruction was compiled*/
@@ -180,6 +181,7 @@ codegen_generate_reset(void)
     last_op_sse_xmm = 0;
     op_sse_xmm = 0;
     has_ea         = 0;
+    codegen_fpu_sf_reset();
 }
 
 void
@@ -567,6 +569,10 @@ static int codegen_fetch_walk_fpu;
 
 static int codegen_fpu_emit_record(ir_data_t *ir, x86seg *seg);
 
+/* Where the EA of an instruction compiled in place of its handler's call
+   ends (codegen_mmx_sf) */
+static uint32_t codegen_in_place_ea_pc;
+
 x86seg *
 codegen_generate_ea(ir_data_t *ir, x86seg *op_ea_seg, uint32_t fetchdat, int op_ssegs, uint32_t *op_pc, uint32_t op_32, int stack_offset)
 {
@@ -578,6 +584,11 @@ codegen_generate_ea(ir_data_t *ir, x86seg *op_ea_seg, uint32_t fetchdat, int op_
 
     if ((fetchdat & 0xc0) == 0xc0)
         return NULL;
+    /* Formed already, ahead of the call */
+    if (codegen_reg_in_place) {
+        *op_pc = codegen_in_place_ea_pc;
+        return op_ea_seg;
+    }
     if (codegen_fetch_walk_fpu) {
         codegen_fetch_walk_defer    = 1;
         codegen_fetch_walk_deferred = 0;
@@ -726,22 +737,29 @@ codegen_fpu_record_pointers(ir_data_t *ir)
         last_op_ea_seg = codegen_ea_target_seg;
 }
 
-
-/* Emit the guard for every guest MMX instruction. The IR coalesces guards
-   across straight-line register operations after considering calls, memory
-   callbacks and incoming branches. Commit TOP and tags after faultable work. */
+/* ES set: an unmasked exception of the legacy FPU is pending, taken before
+   an MMX instruction, as the interpreter takes it
+   (x87_legacy_pending_entry). ES is tested inline; the helper is called
+   only when it is set. A waiting x87 instruction has the same test in
+   codegen_generate_call, so its entry does not repeat it. */
 void
-uop_MMX_ENTER(ir_data_t *ir)
+codegen_fp_pending_check(ir_data_t *ir)
 {
-#if defined __amd64__ || defined _M_X64
-    uop_gen_imm2(UOP_MMX_ENTER, ir, cpu_state.oldpc, codegen_exit_cycles(EXIT_FAULT_HELD));
-#else
+    int jump_uop;
+
+    /* The double-based FPU's status word: softfloat's, and the host-x87
+       FPU's, take a pending exception in their handlers (the compiled
+       host-x87 instructions go to the handler when ES is set). */
+    if (fpu_softfloat)
+        return;
+
+    uop_MOVZX(ir, IREG_temp0, IREG_NPXS);
+    uop_AND_IMM(ir, IREG_temp0, IREG_temp0, 0x80);
+    jump_uop = uop_CMP_IMM_JZ_DEST(ir, IREG_temp0, 0);
     uop_MOV_IMM(ir, IREG_oldpc, cpu_state.oldpc);
-    uop_CALL_FUNC_RESULT(ir, IREG_temp0, codegen_mmx_check);
+    uop_CALL_FUNC_RESULT(ir, IREG_temp0, codegen_fp_pending);
     codegen_exit_on_one(ir, IREG_temp0);
-#endif
-    ir->mmx_commit = 1;
-    codegen_fpu_entered = 0;
+    uop_set_jump_dest(ir, jump_uop);
 }
 
 /* The exit taken when the helper just called answered 1 in reg (a fault, or
@@ -1023,6 +1041,59 @@ codegen_fpu_guard_int_range(ir_data_t *ir, uint32_t fetchdat, uint32_t op_32, ui
 #endif
     codegen_fpu_handover(ir, fetchdat, op_32, interp_pc, target_seg);
     uop_set_jump_dest(ir, jump_uop);
+}
+
+/*The compiled form of an MMX instruction, for the softfloat FPU's registers
+  (IREG_SF_MM0), or NULL. PMULLW and PMULHW of memory are left to the handler,
+  which charges a misaligned operand as two doublewords. The ARM64 backend
+  reaches only 32 KB past cpu_state, hence the check*/
+static RecompOpFn
+codegen_mmx_sf_form(uint32_t op, int mem)
+{
+#ifdef CODEGEN_BACKEND_HAS_PTR_IDX
+#    if defined __aarch64__ || defined _M_ARM64
+    if (((uintptr_t) &fpu_state.st_space[7].signif - (uintptr_t) &cpu_state) >= 0x8000)
+        return NULL;
+#    endif
+    if (mem && (((op & 0xff) == 0xd5) || ((op & 0xff) == 0xe5)))
+        return NULL;
+    if (fpu_softfloat && cpu_has_feature(CPU_FEATURE_MMX) && !recomp_opcodes_0f_no_mmx[op])
+        return recomp_opcodes_0f[op];
+#else
+    (void) op;
+    (void) mem;
+#endif
+    return NULL;
+}
+
+/*Generates it in place of the call: the operand's address is in IREG_eaaddr,
+  the EA ends at ea_pc. The block ends where it does with the call, and a loop
+  is not unrolled. Answers the next pc, 0 when the call must be generated*/
+static uint32_t
+codegen_mmx_sf(codeblock_t *block, ir_data_t *ir, RecompOpFn form, uint8_t opcode, uint32_t fetchdat, uint32_t op_32, uint32_t op_pc, x86seg *target_seg, uint32_t ea_pc)
+{
+    const int checked = target_seg->checked;
+    uint32_t  new_pc;
+
+    /*An MMX instruction writes none of them more than 8 times. An MMX
+      register it writes twice at most, 100 times in a block*/
+    for (int reg = IREG_in_place_temp0; reg <= IREG_in_place_temp2d; reg++) {
+        if (reg_last_version[reg] + 8 > REG_VERSION_MAX)
+            return 0;
+    }
+
+    /*The fetches are the call's: it marks the bytes and walks for them*/
+    codegen_fetch_walk_off = 1;
+    codegen_in_place_ea_pc = ea_pc;
+    codegen_reg_in_place   = 1;
+    new_pc                 = form(block, ir, opcode, fetchdat, op_32, op_pc);
+    codegen_reg_in_place   = 0;
+    codegen_fetch_walk_off = 0;
+    codegen_in_place_end   = ir->wr_pos;
+
+    target_seg->checked = checked;
+
+    return new_pc;
 }
 
 /*An x87 escape's compiled forms: none for one the interpreter runs every
@@ -1781,6 +1852,9 @@ generate_call:
     }
     codegen_instructions[block->ins].fpu_entered  = codegen_fpu_entered;
     codegen_instructions[block->ins].fpu_es_check = codegen_fpu_es_check;
+    /*With the softfloat FPU, no more than with the calls: no loop with an
+      MMX instruction in it is unrolled (codegen_in_place_end)*/
+    codegen_instructions[block->ins].mmx_entered  = codegen_mmx_entered && !fpu_softfloat;
     codegen_instructions[block->ins].tag_valid    = codegen_fpu_tag_valid;
     codegen_instructions[block->ins].tag_empty    = codegen_fpu_tag_empty;
 
@@ -2043,10 +2117,16 @@ codegen_skip:
     }
     codegen_v86_64k = 0;
 
+    RecompOpFn     mmx_form  = NULL;
+    const uint32_t opcode_pc = op_pc;
+    int            pc_uop;
+
     if (lock_illegal)
         op = dynarec_op_illegal;
     else
         op = op_table[((opcode >> opcode_shift) | op_32) & opcode_mask];
+    if ((op_table == x86_dynarec_opcodes_0f) && !lock_illegal && (op != dynarec_op_illegal))
+        mmx_form = codegen_mmx_sf_form((opcode | op_32) & recomp_opcode_mask, (fetchdat & 0xc0) != 0xc0);
 
     /*A LOCK the instruction can't take is #UD before anything after the
       bytes opLOCK reads: no EA*/    
@@ -2097,7 +2177,8 @@ codegen_skip:
         if (codegen_fetch_walk_deferred) {
             uop_STORE_PTR_IMM(ir, &cpu_state.handover_walk_part, codegen_ea_disp_part(block, fetchdat, modrm_pc, op_32 & 0x200));
             uop_STORE_PTR_IMM(ir, &cpu_state.handover_walk, codegen_fetch_walk_deferred | (fpu_mem_record ? 2 : 0));
-        } else if (cpu_mod != 3)
+            mmx_form = NULL;
+        } else if ((cpu_mod != 3) && !mmx_form)
             uop_STORE_PTR_IMM(ir, &cpu_state.handover_walk, 0);
     }
     /*An op from the 3DNow! table reads no code: the suffix op3DNOW_a32
@@ -2118,6 +2199,7 @@ codegen_skip:
     if (held_cycles)
         codegen_accumulate(ir, ACCREG_cycles, -held_cycles);
     codegen_accumulate_flush(ir);
+    pc_uop = ir->wr_pos;
     if (op_table == x86_dynarec_opcodes_3DNOW)
         uop_MOV_IMM(ir, IREG_pc, next_pc);
     else
@@ -2141,7 +2223,22 @@ codegen_skip:
     if (held_cycles)
         codegen_accumulate(ir, ACCREG_cycles, held_cycles);
     uop_MOV_IMM(ir, IREG_sse_xmm, op_sse_xmm);
-    uop_CALL_INSTRUCTION_FUNC(ir, op, fetchdat);
+    /*An x87 instruction the softfloat FPU has a compiled form of has it
+      beside the call. Not where the handler would walk to the second page
+      for the displacement*/
+    uint32_t mmx_pc = 0;
+    if (mmx_form) {
+        mmx_pc = codegen_mmx_sf(block, ir, mmx_form, opcode, fetchdat, op_32, opcode_pc, op_ea_seg, op_pc);
+        /*The handler is called after all: its fetch_ea has no walk to make*/
+        if (!mmx_pc && ((fetchdat & 0xc0) != 0xc0))
+            uop_STORE_PTR_IMM(ir, &cpu_state.handover_walk, 0);
+    }
+    if (mmx_pc)
+        ir->uops[pc_uop].imm_data = mmx_pc; /*No handler to move pc on*/
+    else if (!is_fpu || lock_illegal || codegen_fetch_walk_deferred || !codegen_fpu_sf(block, ir, op, fetchdat, op_ea_seg, op_pc + pc_off))
+        uop_CALL_INSTRUCTION_FUNC(ir, op, fetchdat);
+    if (!is_fpu)
+        codegen_fpu_sf_reset();
     /*The interpreted loop's RF handling after the op (RSM and LOADALL386
       load RF, which it then clears). An op that ends the block with its
       answer leaves before this, and the dispatch loop consumes what it
@@ -2165,6 +2262,10 @@ codegen_skip:
        CR0. Check x87 entry again at the next compiled FPU instruction. */
     if (is_fpu || (op_table == x86_dynarec_opcodes_0f) || (op_table == x86_dynarec_opcodes_3DNOW)) {
         codegen_fpu_entered = 0;
+        /*An MMX one compiled in place leaves it as its compiled form does:
+          only the next such one looks at it with the softfloat FPU*/
+        if (!mmx_pc)
+            codegen_mmx_entered = 0;
 
         /*It may have loaded another control word (FLDCW, FLDENV, FRSTOR,
           FNINIT, FXRSTOR): the next compiled instruction built for the

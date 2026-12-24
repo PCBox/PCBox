@@ -654,7 +654,22 @@ _Static_assert(!(UOP_TYPE_FLAGS_OR & 0xffff), "a UOP_TYPE_ flag overlaps the uop
 #define UOP_PSRLDQ_IMM (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_IMM | 0x128)
 #define UOP_PMULUDQ (UOP_TYPE_PARAMS_REGS | 0x129)
 #define UOP_PSHUFHW (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_IMM | 0x12a)
-#define UOP_MAX     0x12b
+
+/*Host memory at p + src_reg_a (an offset, zero-extended), imm_data bytes
+  wide (1, 2 or 4 into an L register, zero-extended; 8 into a Q or D
+  register): LOAD_PTR_IDX into dest_reg_a, STORE_PTR_IDX from src_reg_b.
+  STORE_PTR_REG stores src_reg_a at p itself. For host state no IR register
+  holds (the softfloat FPU's): not guest memory, and nothing to fault*/
+#define UOP_LOAD_PTR_IDX  (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_POINTER | UOP_TYPE_PARAMS_IMM | 0x12b)
+#define UOP_STORE_PTR_IDX (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_POINTER | UOP_TYPE_PARAMS_IMM | 0x12c)
+#define UOP_STORE_PTR_REG (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_POINTER | UOP_TYPE_PARAMS_IMM | 0x12d)
+
+/*Swaps the 16 bytes at p + src_reg_a with those at p + src_reg_b (offsets,
+  zero-extended): a softfloat register with another, where the backend
+  has it (CODEGEN_BACKEND_HAS_SWAP16)*/
+#define UOP_SWAP_PTR_IDX16 (UOP_TYPE_PARAMS_REGS | UOP_TYPE_PARAMS_POINTER | 0x12e)
+
+#define UOP_MAX     0x12f
 
 #define UOP_INVALID 0xffff
 
@@ -1152,6 +1167,18 @@ uop_gen_reg_src2_pointer(uint32_t uop_type, ir_data_t *ir, int src_reg_a, int sr
 }
 
 static inline void
+uop_gen_reg_dst_src1_imm_pointer(uint32_t uop_type, ir_data_t *ir, int dest_reg, int src_reg_a, uint32_t imm, void *p)
+{
+    uop_t *uop = uop_alloc(ir, uop_type);
+
+    uop->type       = uop_type;
+    uop->src_reg_a  = codegen_reg_read(src_reg_a);
+    uop->dest_reg_a = codegen_reg_write(dest_reg, ir->wr_pos - 1);
+    uop->imm_data   = imm;
+    uop->p          = p;
+}
+
+static inline void
 uop_gen_reg_src2_imm_pointer(uint32_t uop_type, ir_data_t *ir, int src_reg_a, int src_reg_b, uint32_t imm, void *p)
 {
     uop_t *uop = uop_alloc(ir, uop_type);
@@ -1178,11 +1205,18 @@ uop_gen_reg_src3_imm_pointer(uint32_t uop_type, ir_data_t *ir, int src_reg_a, in
 
 void uop_MMX_ENTER(ir_data_t *ir);
 extern int codegen_mmx_check(void);
+extern int codegen_mmx_enter(void);
 extern void codegen_mmx_commit(void);
 extern int codegen_sse_enter(void);
 extern int codegen_sse_check_align(uint32_t eaddr);
 extern int codegen_femms(void);
 extern int codegen_fp_enter(void);
+extern int codegen_fp_pending(void);
+/* A pending exception of the legacy FPU (ES set by an unmasked one) is
+   taken before an MMX instruction, as the interpreter takes it: ES tested
+   inline, the helper called only when it is set (codegen.c). A waiting x87
+   instruction's is in codegen_generate_call. */
+extern void codegen_fp_pending_check(ir_data_t *ir);
 /* The exit a helper's answer of 1 in reg takes (a fault, or the FERR# wait),
    charging the cycles accumulated so far on that path only (codegen.c) */
 extern void codegen_exit_on_one(ir_data_t *ir, int reg);
@@ -1198,6 +1232,9 @@ extern void codegen_fpu_guard_empty(ir_data_t *ir, uint32_t fetchdat, uint32_t o
    has run for a memory one. */
 #define FPU_GUARD_ST(i)  (1 << (i))
 #define FPU_GUARD_PUSH   0x100
+/* The softfloat FPU's instructions compiled beside their handler's call
+   (codegen_ops_fpu_sf.c) */
+extern int  codegen_fpu_sf(codeblock_t *block, ir_data_t *ir, int (*handler)(uint32_t fetchdat), uint32_t fetchdat, x86seg *target_seg, uint32_t pc);
 extern void codegen_fpu_guard_stack(ir_data_t *ir, uint32_t fetchdat, uint32_t op_32, uint32_t interp_pc, x86seg *target_seg, int regs);
 /* FIST/FISTP of a value that may not fit: the interpreter's version */
 extern void codegen_fpu_guard_int_range(ir_data_t *ir, uint32_t fetchdat, uint32_t op_32, uint32_t interp_pc, x86seg *target_seg, const double *bounds);
@@ -1379,6 +1416,24 @@ extern void codegen_fpu_record_pointers(ir_data_t *ir);
     } while (0)
 #endif
 
+/*The softfloat FPU's entry is the interpreter's (MMX_ENTER): UOP_MMX_ENTER
+  sets the double-based FPU's tags and TOP, not fpu_state's*/
+#define uop_MMX_ENTER(ir)                                                    \
+    do {                                                                     \
+        if (!codegen_mmx_entered) {                                          \
+            if (fpu_softfloat) {                                             \
+                uop_MOV_IMM(ir, IREG_oldpc, cpu_state.oldpc);                \
+                uop_CALL_FUNC_RESULT(ir, IREG_temp0, codegen_mmx_enter);     \
+                codegen_exit_on_one(ir, IREG_temp0);                         \
+            } else {                                                         \
+                codegen_fp_pending_check(ir);                                \
+                uop_gen_imm2(UOP_MMX_ENTER, ir, cpu_state.oldpc, codegen_exit_cycles(EXIT_FAULT_HELD)); \
+            }                                                                \
+        }                                                                    \
+        codegen_mmx_entered = 1;                                             \
+        codegen_fpu_entered = 0;                                             \
+    } while (0)
+
 #if defined __amd64__ || defined _M_X64
 #define uop_MMX_COMMIT(ir) uop_gen_imm(UOP_MMX_COMMIT, ir, 0)
 #else
@@ -1426,6 +1481,10 @@ extern void codegen_fpu_record_pointers(ir_data_t *ir);
 #define uop_MOV(ir, dst_reg, src_reg)                                    uop_gen_reg_dst_src1(UOP_MOV, ir, dst_reg, src_reg)
 #define uop_MOV_IMM(ir, reg, imm)                                        uop_gen_reg_dst_imm(UOP_MOV_IMM, ir, reg, imm)
 #define uop_MOV_PTR(ir, reg, p)                                          uop_gen_reg_dst_pointer(UOP_MOV_PTR, ir, reg, p)
+#define uop_LOAD_PTR_IDX(ir, dst_reg, p, idx_reg, size)          uop_gen_reg_dst_src1_imm_pointer(UOP_LOAD_PTR_IDX, ir, dst_reg, idx_reg, size, p)
+#define uop_STORE_PTR_IDX(ir, p, idx_reg, src_reg, size)         uop_gen_reg_src2_imm_pointer(UOP_STORE_PTR_IDX, ir, idx_reg, src_reg, size, p)
+#define uop_SWAP_PTR_IDX16(ir, p, idx_a, idx_b)                  uop_gen_reg_src2_pointer(UOP_SWAP_PTR_IDX16, ir, idx_a, idx_b, p)
+#define uop_STORE_PTR_REG(ir, p, src_reg, size)                  uop_gen_reg_src_pointer_imm(UOP_STORE_PTR_REG, ir, src_reg, p, size)
 #define uop_MOV_REG_PTR(ir, reg, p)                                      uop_gen_reg_dst_pointer(UOP_MOV_REG_PTR, ir, reg, p)
 #define uop_MOVZX_REG_PTR_8(ir, reg, p)                                  uop_gen_reg_dst_pointer(UOP_MOVZX_REG_PTR_8, ir, reg, p)
 #define uop_MOVZX_REG_PTR_16(ir, reg, p)                                 uop_gen_reg_dst_pointer(UOP_MOVZX_REG_PTR_16, ir, reg, p)

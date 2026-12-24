@@ -53,6 +53,7 @@ uint32_t *host_arm64_CBZ_(codeblock_t *block, int reg);
 void host_arm64_branch_set_offset(uint32_t *opcode, void *dest);
 
 uint32_t *host_arm64_BEQ_SHORT_(codeblock_t *block);
+uint32_t *host_arm64_BHI_SHORT_(codeblock_t *block);
 uint32_t *host_arm64_BNE_SHORT_(codeblock_t *block);
 uint32_t *host_arm64_BLE_SHORT_(codeblock_t *block);
 uint32_t *host_arm64_CBZ_SHORT_(codeblock_t *block, int reg);
@@ -275,6 +276,8 @@ void host_arm64_STP_PREIDX_D(codeblock_t *block, int src_reg1, int src_reg2, int
 void host_arm64_STP_POSTIDX_X(codeblock_t *block, int src_reg1, int src_reg2, int base_reg, int offset);
 
 void host_arm64_STR_IMM_W(codeblock_t *block, int dest_reg, int base_reg, int offset);
+void host_arm64_LDR_Q128_BASE(codeblock_t *block, int reg, int base_reg);
+void host_arm64_STR_Q128_BASE(codeblock_t *block, int reg, int base_reg);
 void host_arm64_STR_IMM_Q(codeblock_t *block, int dest_reg, int base_reg, int offset);
 void host_arm64_STR_REG(codeblock_t *block, int src_reg, int base_reg, int offset_reg);
 
