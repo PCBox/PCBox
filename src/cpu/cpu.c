@@ -246,6 +246,7 @@ int cpu_agp_speed;
 int cpu_alt_reset;
 
 int cpu_dyn_accurate_fpu_env;
+int cpu_dyn_block_link = 1;
 int cpu_override;
 int cpu_effective;
 int cpu_multi;
@@ -432,11 +433,6 @@ uint8_t ccr6;
 uint8_t ccr7;
 uint8_t cxpmr;
 
-void
-cpu_INVD(uint8_t wb)
-{
-    mem_invalidate_mtrr(wb);
-}
 uint8_t reg_30 = 0x00;
 uint8_t arr[24] = { 0 };
 uint8_t rcr[8] = { 0 };
@@ -883,6 +879,11 @@ cpu_is_eligible(const cpu_family_t *cpu_family, int cpu, int machine)
 
     bus_speed = cpu_s->rspeed / cpu_s->multi;
 
+    /* Require a documented bus limit for overclocked Pentium OverDrive profiles. */
+    if ((cpu_s->cpu_type == CPU_P24T) && (cpu_s->rspeed > 83333333) &&
+        (bus_speed > machine_s->cpu.max_bus))
+        return 0;
+
     /* Minimum bus speed with ~0.84 MHz (for 8086) tolerance. */
     if (machine_s->cpu.min_bus && (bus_speed < (machine_s->cpu.min_bus - 840907)))
         return 0;
@@ -985,11 +986,6 @@ SF_FPU_reset(void)
         fpu_state.fdp = 0;
         memset(fpu_state.st_space, 0, sizeof(floatx80) * 8);
     }
-#if X87_HOST_BUILD
-    /* The host x87's flags as not known: any it holds are cleared before the
-       next host-x87 operation (x87_host.h). */
-    cpu_state.x87h_fl = 0x003f;
-#endif
 }
 
 void
@@ -2743,7 +2739,7 @@ cpu_set(void)
 
             timing_misaligned = 3;
 
-            cpu_features = CPU_FEATURE_RDTSC | CPU_FEATURE_MSR | CPU_FEATURE_CR4 | CPU_FEATURE_VME | CPU_FEATURE_PSE36 | CPU_FEATURE_LAPIC;
+            cpu_features = CPU_FEATURE_RDTSC | CPU_FEATURE_MSR | CPU_FEATURE_CR4 | CPU_FEATURE_VME | CPU_FEATURE_LAPIC;
             if (cpu_s->cpu_type >= CPU_PENTIUM2)
                 cpu_features |= CPU_FEATURE_MMX;
             cpu_CR4_mask = CR4_VME | CR4_PVI | CR4_TSD | CR4_DE | CR4_PSE | CR4_MCE | CR4_PAE | CR4_PCE | CR4_PGE;
@@ -4655,7 +4651,10 @@ cpu_RDMSR(void)
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x11:
@@ -4709,7 +4708,10 @@ cpu_RDMSR(void)
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 /* EBL_CR_POWERON - Processor Hard Power-On Configuration */
                 case 0x2a:
@@ -4778,7 +4780,10 @@ cpu_RDMSR(void)
                     break;
                 /* PERFCTR0 - Performance Counter Register 0 - aliased to TSC */
                 case 0xc1:
-                    tsc_msr_read(0xff);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = (tsc >> 32) & 0xff;
                     break;
                 /* PERFCTR1 - Performance Counter Register 1 */
                 case 0xc2:
@@ -4905,7 +4910,10 @@ cpu_RDMSR(void)
                     break;
                 /* Time Stamp Counter */
                 case 0x00000010:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 case 0x1b:
                     EAX = msr.apic_base & 0xffffffff;
@@ -5282,7 +5290,10 @@ amd_k_invalid_rdmsr:
                 /* Time Stamp Counter */
                 case 0x00000010:
                 case 0x80000010:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x00000011:
@@ -5366,7 +5377,8 @@ pentium_invalid_rdmsr:
                vendor string in 70000001h-70000003h, and the BIOS then writes
                "CyrixInstead" there. Other MSRs do not fault. */
             if (ECX == 0x10) {
-                tsc_msr_read(UINT32_MAX);
+                EAX = tsc & 0xffffffff;
+                EDX = tsc >> 32;
             } else if ((ECX >= 0x70000001) && (ECX <= 0x70000003)) {
                 EAX = gxm.vendor_msr[ECX - 0x70000001];
                 EDX = 0x00000000;
@@ -5392,7 +5404,10 @@ pentium_invalid_rdmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x11:
@@ -5430,7 +5445,10 @@ pentium_invalid_rdmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 /* IA32_PLATFORM_ID - Platform ID */
                 case 0x17:
@@ -5817,7 +5835,10 @@ i686_invalid_rdmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    tsc_msr_read(UINT32_MAX);
+                    if (tsc_msr_sync())
+                        break;
+                    EAX = tsc & 0xffffffff;
+                    EDX = tsc >> 32;
                     break;
                 case 0x17:
                 /* Unknown */
@@ -6133,7 +6154,7 @@ cpu_WRMSR(void)
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                    timer_set_new_tsc(EAX | ((uint64_t) EDX << 32));
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x11:
@@ -6211,7 +6232,7 @@ cpu_WRMSR(void)
                 /* Time Stamp Counter */
                 case 0x10:
                     /* A write clears the upper 32 bits (datasheet 5.9) */
-                    cpu_tsc_write(EAX);
+                    timer_set_new_tsc(EAX);
                     break;
                 /* PERFCTR0 - Performance Counter Register 0 - aliased to TSC */
                 case 0xc1:
@@ -6339,7 +6360,7 @@ cpu_WRMSR(void)
                     break;
                 /* Time Stamp Counter */
                 case 0x00000010:
-                    cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                    timer_set_new_tsc(EAX | ((uint64_t) EDX << 32));
                     break;
                 case 0x1b:
                     cpu_log("APIC_BASE write: %08X%08X\n", EDX, EAX);
@@ -6715,7 +6736,7 @@ amd_k_invalid_wrmsr:
                 /* Time Stamp Counter */
                 case 0x00000010:
                 case 0x80000010:
-                    cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                    timer_set_new_tsc(EAX | ((uint64_t) EDX << 32));
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x00000011:
@@ -6785,7 +6806,7 @@ pentium_invalid_wrmsr:
         case CPU_CxGX1:
             cpu_log("WRMSR: ECX = %08X, val = %08X%08X\n", ECX, EDX, EAX);
             if (ECX == 0x10)
-                cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                timer_set_new_tsc(EAX | ((uint64_t) EDX << 32));
             else if ((ECX >= 0x70000001) && (ECX <= 0x70000003))
                 gxm.vendor_msr[ECX - 0x70000001] = EAX;
             break;
@@ -6809,7 +6830,7 @@ pentium_invalid_wrmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                    timer_set_new_tsc(EAX | ((uint64_t) EDX << 32));
                     break;
                 /* Performance Monitor - Control and Event Select */
                 case 0x11:
@@ -6845,7 +6866,7 @@ pentium_invalid_wrmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10: /* Only the low 32 bits are written; the high 32 clear (Pentium Pro vol. 3) */
-                    cpu_tsc_write(EAX);
+                    timer_set_new_tsc(EAX);
                     break;
                 /* Unknown */
                 case 0x18:
@@ -7127,7 +7148,7 @@ i686_invalid_wrmsr:
                     break;
                 /* Time Stamp Counter */
                 case 0x10:
-                    cpu_tsc_write(EAX | ((uint64_t) EDX << 32));
+                    timer_set_new_tsc(EAX);
                     break;
                 /* Unknown */
                 case 0x18:
@@ -7275,51 +7296,54 @@ i686_invalid_wrmsr:
                 /* ECX & 0: MTRRphysBase0 ... MTRRphysBase7
                    ECX & 1: MTRRphysMask0 ... MTRRphysMask7 */
                 case 0x200 ... 0x20f:
-                    if (ECX & 1)
+                    /* Reserved bits and memory types are #GP: base bits
+                       8-11 and 36-63, mask bits 0-10 and 36-63 */
+                    if (ECX & 1) {
+                        if ((EAX & 0x000007ff) || (EDX & ~0x0000000f))
+                            goto p4w_invalid_wrmsr;
                         msr.mtrr_physmask[(ECX - 0x200) >> 1] = EAX | ((uint64_t) EDX << 32);
-                    else
+                    } else {
+                        if ((EAX & 0x00000f00) || (EDX & ~0x0000000f) || !mtrr_type_valid(EAX & 0xff))
+                            goto p4w_invalid_wrmsr;
                         msr.mtrr_physbase[(ECX - 0x200) >> 1] = EAX | ((uint64_t) EDX << 32);
+                    }
                     cpu_car_update();
                     break;
                 /* MTRRfix64K_00000 */
                 case 0x250:
                     if (!mtrr_fixed_valid(EAX, EDX))
-                        goto i686_invalid_wrmsr;
+                        goto p4w_invalid_wrmsr;
                     msr.mtrr_fix64k_8000 = EAX | ((uint64_t) EDX << 32);
                     break;
                 /* MTRRfix16K_80000 */
                 case 0x258:
                     if (!mtrr_fixed_valid(EAX, EDX))
-                        goto i686_invalid_wrmsr;
+                        goto p4w_invalid_wrmsr;
                     msr.mtrr_fix16k_8000 = EAX | ((uint64_t) EDX << 32);
                     break;
                 /* MTRRfix16K_A0000 */
                 case 0x259:
                     if (!mtrr_fixed_valid(EAX, EDX))
-                        goto i686_invalid_wrmsr;
+                        goto p4w_invalid_wrmsr;
                     msr.mtrr_fix16k_a000 = EAX | ((uint64_t) EDX << 32);
                     break;
                 /* MTRRfix4K_C0000 ... MTRRfix4K_F8000 */
                 case 0x268 ... 0x26f:
                     if (!mtrr_fixed_valid(EAX, EDX))
-                        goto i686_invalid_wrmsr;
-                    msr.mtrr_fix4k[p6_msr - 0x268] = EAX | ((uint64_t) EDX << 32);
+                        goto p4w_invalid_wrmsr;
+                    msr.mtrr_fix4k[ECX - 0x268] = EAX | ((uint64_t) EDX << 32);
                     break;
                 /* Page Attribute Table */
                 case 0x277:
-                    if (cpu_s->cpu_type < CPU_PENTIUM2D)
-                        goto i686_invalid_wrmsr;
                     msr.pat = EAX | ((uint64_t) EDX << 32);
                     break;
                 /* Unknown */
                 case 0x280:
-                    if (cpu_s->cpu_type == CPU_PENTIUMPRO)
-                        goto i686_invalid_wrmsr;
                     break;
                 /* MTRRdefType: bits 8, 9 and 12-63 reserved */
                 case 0x2ff:
                     if ((EAX & ~0x00000cff) || EDX || !mtrr_type_valid(EAX & 0xff))
-                        goto i686_invalid_wrmsr;
+                        goto p4w_invalid_wrmsr;
                     msr.mtrr_deftype = EAX | ((uint64_t) EDX << 32);
                     cpu_car_update();
                     break;
