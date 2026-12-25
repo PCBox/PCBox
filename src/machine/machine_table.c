@@ -3551,6 +3551,7 @@ const machine_t machines[] = {
         .kbd_device               = NULL,
         .fdc_device               = &fdc_xt_device,
         .vid_device               = &ogc_m24_device,
+        .mouse_device             = &m24_kbd_device,
         .snd_device               = NULL,
         .net_device               = NULL,
         .slot_layout              = (const machine_slot_t[]) {
@@ -3581,7 +3582,7 @@ const machine_t machines[] = {
             .max_multi   = 0
         },
         .bus_flags = MACHINE_PC,
-        .flags     = MACHINE_KEYBOARD | MACHINE_MFM,
+        .flags     = MACHINE_KEYBOARD | MACHINE_MOUSE | MACHINE_MFM,
         .ram       = {
             .min  = 128,
             .max  = 640,
@@ -3603,6 +3604,7 @@ const machine_t machines[] = {
         .kbd_device               = NULL,
         .fdc_device               = &fdc_at_device,
         .vid_device               = NULL,
+        .mouse_device             = &m24_kbd_device,
         .snd_device               = NULL,
         .net_device               = NULL,
         .aliases                  = { "AT&T PC 6300 WGS", "" }
@@ -3918,7 +3920,7 @@ const machine_t machines[] = {
             .max_multi   = 0
         },
         .bus_flags = MACHINE_PC,
-        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_SOUND | MACHINE_SOUND_FIXED | MACHINE_SASI,
+        .flags     = MACHINE_VIDEO_FIXED | MACHINE_KEYBOARD | MACHINE_MOUSE | MACHINE_SOUND | MACHINE_SOUND_FIXED | MACHINE_SASI,
         .ram       = {
             .min  = 64, /* Mindset DOS 2.11 can't boot with 32KB of RAM */
             .max  = 512, /* Schematics decode 00000h-7FFFFh and BIOS v1.07 probes up to 512 KB;
@@ -20971,7 +20973,7 @@ const machine_t machines[] = {
         .kbc_p1                   = 0x00000cf0,
         .gpio                     = 0xffffffff,
         .gpio_acpi                = 0xffffffff,
-        .device                   = NULL,
+        .device                   = &acerv35n_device,
         .kbd_device               = NULL,
         .fdc_device               = NULL,
         .vid_device               = NULL,
@@ -33350,6 +33352,15 @@ machine_get_vid_device(int m)
 }
 
 const device_t *
+machine_get_mouse_device(int m)
+{
+    if (machines[m].mouse_device)
+        return (machines[m].mouse_device);
+
+    return (NULL);
+}
+
+const device_t *
 machine_get_tablet_device(int m)
 {
     if (machines[m].tablet_device)
@@ -33517,6 +33528,8 @@ machine_has_jumpered_ecp_dma(int m, int dma)
 {
     if (dma == DMA_ANY)
         return !!(machines[m].jumpered_ecp_dma & MACHINE_DMA_JUMPERS_MASK);
+    else if (dma & MACHINE_DMA_EXT_CONFIG) /* flag rather than a channel number */
+        return !!(machines[m].jumpered_ecp_dma & dma);
     else
         return !!(machines[m].jumpered_ecp_dma & (1 << dma));
 }

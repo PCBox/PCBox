@@ -3851,9 +3851,11 @@ s3_ma_ext(const s3_t *s3)
    computed here, in one place. On the chips with CR6A (Vision864/868/964/968 and
    the Trio family, everything >= S3_VISION964 in the enum) a non-zero CR6A field
    holds CPU base address bits and takes priority over the CR35 bits 3-0 / CR51
-   bits 3-2 fields: bits 6-0 (0x7F) on Vision964/968, bits 5-0 (0x3F) on
-   Vision864/868 and the Trios. CR31 bit 0 = 0 disables the bank registers on
-   these chips, in enhanced mode (CR31 bit 3) as well as in normal VGA mode. */
+   bits 3-2 fields: bits 6-0 (0x7F) on Visionx64/x68, bits 5-0 (0x3F) on
+   the Trios. CR31 bit 0 = 0 disables the bank registers on thse chips
+   in enhanced mode (CR31 bit 3) as well as in normal VGA mode. */
+/* The S3 Vision864 databook shows only bits 5-0 used for the CPU base address but
+   several drivers do make use of bit 6 when checking video memory on 864/868 */
 static void
 s3_update_bank(s3_t *s3)
 {
@@ -3868,11 +3870,9 @@ s3_update_bank(s3_t *s3)
                 bank = (svga->crtc[0x35] & 0x0f) | ((svga->crtc[0x51] & 0x0c) << 2);
         }
     } else if (s3->chip >= S3_VISION964) {
-        const uint8_t cr6a_mask = ((s3->chip == S3_VISION864) || (s3->chip == S3_VISION868)) ? 0x3f : 0x7f;
-
         if (svga->crtc[0x31] & 0x01) {
-            if (svga->crtc[0x6a] & cr6a_mask)
-                bank = svga->crtc[0x6a] & cr6a_mask;
+            if (svga->crtc[0x6a] & 0x7f)
+                bank = svga->crtc[0x6a] & 0x7f;
             else
                 bank = (svga->crtc[0x35] & 0x0f) | ((svga->crtc[0x51] & 0x0c) << 2);
         }
@@ -6587,6 +6587,7 @@ s3_accel_out(uint16_t port, uint8_t val, void *priv)
             case 0x4149:
             case 0x42e9:
                 s3->accel.subsys_cntl = (s3->accel.subsys_cntl & 0xff) | (val << 8);
+                s3->subsys_cntl       = val; /* The same register as MM8505: bits 8-11 enable the interrupts. */
                 if ((val & 0xc0) == 0x80) /* bits 15-14 = 10b: graphics engine reset */
                     s3_ge_reset(s3);
                 s3_update_irqs(s3);
@@ -7886,7 +7887,8 @@ s3_accel_write(uint32_t addr, uint8_t val, void *priv)
                     s3_update_irqs(s3);
                     break;
                 case 0x8505:
-                    s3->subsys_cntl = val;
+                    s3->subsys_cntl       = val;
+                    s3->accel.subsys_cntl = (s3->accel.subsys_cntl & 0xff) | (val << 8);
                     if ((val & 0xc0) == 0x80) /* bits 15-14 = 10b: graphics engine reset */
                         s3_ge_reset(s3);
                     s3_update_irqs(s3);
@@ -8114,7 +8116,8 @@ s3_accel_write_l(uint32_t addr, uint32_t val, void *priv)
 
                 case 0x8504:
                     s3->subsys_stat &= ~(val & 0xff);
-                    s3->subsys_cntl = (val >> 8);
+                    s3->subsys_cntl       = (val >> 8);
+                    s3->accel.subsys_cntl = val;
                     if ((val & 0xc000) == 0x8000) /* bits 15-14 = 10b: graphics engine reset */
                         s3_ge_reset(s3);
                     s3_update_irqs(s3);
@@ -12903,6 +12906,9 @@ s3_init(const device_t *info)
             svga->ramdac    = device_add(&sc11483_ramdac_device);
             s3->ramdac_type = SC1148X;
             if (s3->card_type == S3_ORCHID_86C911) {
+                /* The board's monitor switches: its BIOS reads them in CR37 bits 5-6 and offers
+                   1280x960 with types 0 and 1 only. */
+                svga->crtc[0x37] = 1 | (4 << 5);
                 svga->clock_gen = device_add(&ch9204_device);
                 svga->getclock  = ch9204_getclock;
             } else {

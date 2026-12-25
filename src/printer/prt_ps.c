@@ -68,7 +68,7 @@ typedef struct ps_t {
 
     uint8_t     data;
 
-    char        printer_path[260];
+    char        printer_path[sizeof(usr_path) + sizeof("printer/")];
     char        filename[260];
 
     uint8_t     buffer[POSTSCRIPT_BUFFER_LENGTH];
@@ -130,8 +130,8 @@ convert_to_pdf(ps_t *dev)
 {
     volatile int code, arg = 0;
     void        *instance = NULL;
-    char         input_fn[1024];
-    char         output_fn[1024];
+    char         input_fn[sizeof(dev->printer_path) + sizeof(dev->filename)];
+    char         output_fn[sizeof(input_fn) + 1];
     char        *gsargv[13];
 #ifdef __APPLE__ // adds the macOS-specific GhostScript variables for loading the gsbase, includes and ICC profiles
     char         gs_base[2048];
@@ -139,12 +139,14 @@ convert_to_pdf(ps_t *dev)
     char         gs_icc[2200];
 #endif
 
-    strcpy(input_fn, dev->printer_path);
-    path_slash(input_fn);
-    strcat(input_fn, dev->filename);
+    const size_t ext_len = dev->pcl ? 4 : 3;
+    if ((strlen(dev->filename) < ext_len) ||
+        !path_join(input_fn, sizeof(input_fn), dev->printer_path, dev->filename))
+        return -1;
 
-    strcpy(output_fn, input_fn);
-    strcpy(output_fn + strlen(output_fn) - (dev->pcl ? 4 : 3), ".pdf");
+    const size_t stem_len = strlen(input_fn) - ext_len;
+    memcpy(output_fn, input_fn, stem_len);
+    memcpy(output_fn + stem_len, ".pdf", sizeof(".pdf"));
 
     gsargv[arg++] = "";
     gsargv[arg++] = "-dNOPAUSE";
@@ -232,8 +234,12 @@ reset_ps(ps_t *dev)
         dev->pending     = false;
     }
 
-    dev->buffer[0]  = 0;
-    dev->buffer_pos = 0;
+    dev->buffer[0]         = 0;
+    dev->buffer_pos        = 0;
+    dev->pcl_escape        = 0;
+    dev->pjl               = false;
+    dev->pjl_command       = false;
+    dev->pjl_command_start = 0;
 
     timer_disable(&dev->pulse_timer);
     timer_stop(&dev->timeout_timer);
@@ -242,7 +248,7 @@ reset_ps(ps_t *dev)
 static void
 write_buffer(ps_t *dev, bool finish)
 {
-    char  path[1024];
+    char  path[sizeof(dev->printer_path) + sizeof(dev->filename)];
     FILE *fp;
 
     if (dev->buffer_pos == 0)
@@ -257,25 +263,29 @@ write_buffer(ps_t *dev, bool finish)
             plat_tempfile(dev->filename, NULL, ".ps");
     }
 
-    strcpy(path, dev->printer_path);
-    path_slash(path);
-    strcat(path, dev->filename);
-
-    fp = plat_fopen(path, dev->pcl ? "ab" : "a");
-    if (fp == NULL)
+    fp = path_join(path, sizeof(path), dev->printer_path, dev->filename) ? plat_fopen(path, dev->pcl ? "ab" : "a") : NULL;
+    if (fp == NULL) {
+        dev->buffer[0]         = 0;
+        dev->buffer_pos        = 0;
+        dev->pjl_command       = false;
+        dev->pjl_command_start = 0;
         return;
+    }
 
     fseek(fp, 0, SEEK_END);
 
-    if (dev->pcl)
-        fwrite(dev->buffer, 1, dev->buffer_pos, fp);
-    else
+    if (dev->pcl) {
+        size_t len = (dev->buffer_pos < POSTSCRIPT_BUFFER_LENGTH) ? dev->buffer_pos : (POSTSCRIPT_BUFFER_LENGTH - 1);
+        fwrite(dev->buffer, 1, len, fp);
+    } else
         fprintf(fp, "%.*s", POSTSCRIPT_BUFFER_LENGTH, (const char *) dev->buffer);
 
     fclose(fp);
 
-    dev->buffer[0]  = 0;
-    dev->buffer_pos = 0;
+    dev->buffer[0]         = 0;
+    dev->buffer_pos        = 0;
+    dev->pjl_command       = false;
+    dev->pjl_command_start = 0;
 
     if (finish) {
         if ((dev->lang != LANG_RAW) && (ghostscript_handle != NULL))
@@ -318,6 +328,19 @@ ps_write_data(uint8_t val, void *priv)
     dev->data = val;
 }
 
+static void
+append_buffer(ps_t *dev, uint8_t val)
+{
+    /* Flush the buffer if we have run to its end. */
+    if (dev->buffer_pos >= POSTSCRIPT_BUFFER_LENGTH - 1)
+        write_buffer(dev, false);
+
+    if (dev->buffer_pos < POSTSCRIPT_BUFFER_LENGTH - 1) {
+        dev->buffer[dev->buffer_pos++] = val;
+        dev->buffer[dev->buffer_pos]   = 0;
+    }
+}
+
 static int
 process_escape(ps_t *dev, int do_pjl)
 {
@@ -355,8 +378,7 @@ process_escape(ps_t *dev, int do_pjl)
                 if (do_pjl)
                     dev->pjl = true;
 
-                dev->buffer[dev->buffer_pos++] = dev->data;
-                dev->buffer[dev->buffer_pos]   = 0;
+                append_buffer(dev, dev->data);
 
                 /* Wipe the slate clean so that there won't be a bogus empty page output to PDF. */
                 dev->pending  = false;
@@ -380,25 +402,40 @@ process_data(ps_t *dev)
         /* On PCL, check for escape sequences. */
         if (dev->pcl) {
             if (dev->pjl) {
-                dev->buffer[dev->buffer_pos++] = dev->data;
-
                 /* Filter out any PJL commands. */
-                if (dev->pjl_command && (dev->data == '\n')) {
-                    dev->pjl_command = false;
-                    if (!memcmp(&(dev->buffer[dev->pjl_command_start]), "@PJL ENTER LANGUAGE=PCL", 0x17))
-                        dev->pjl = false;
-                    else if (!memcmp(&(dev->buffer[dev->pjl_command_start]), "@PJL ENTER LANGUAGE=POSTSCRIPT", 0x1e))
-                        fatal("Printing PostScript using the PCL printer is not (yet) supported!\n");
-                    dev->buffer[dev->buffer_pos] = 0x00;
-                    dev->buffer_pos = dev->pjl_command_start;
-                } else if (!dev->pjl_command && (dev->buffer_pos >= 0x05) && !memcmp(&(dev->buffer[dev->buffer_pos - 0x5]), "@PJL ", 0x05)) {
-                    dev->pjl_command = true;
+                if (dev->pjl_command) {
+                    if (dev->data == '\n') {
+                        size_t cmd_len = (dev->buffer_pos >= dev->pjl_command_start)
+                            ? (dev->buffer_pos - dev->pjl_command_start)
+                            : 0;
+
+                        dev->pjl_command = false;
+                        if ((cmd_len >= 0x17) &&
+                            !memcmp(&(dev->buffer[dev->pjl_command_start]), "@PJL ENTER LANGUAGE=PCL", 0x17))
+                            dev->pjl = false;
+                        else if ((cmd_len >= 0x1e) &&
+                                 !memcmp(&(dev->buffer[dev->pjl_command_start]), "@PJL ENTER LANGUAGE=POSTSCRIPT", 0x1e))
+                            fatal("Printing PostScript using the PCL printer is not (yet) supported!\n");
+
+                        dev->buffer_pos              = dev->pjl_command_start;
+                        dev->buffer[dev->buffer_pos] = 0x00;
+                    } else if (dev->buffer_pos < POSTSCRIPT_BUFFER_LENGTH - 1) {
+                        dev->buffer[dev->buffer_pos++] = dev->data;
+                        dev->buffer[dev->buffer_pos]   = 0x00;
+                    }
+                    return;
+                }
+
+                append_buffer(dev, dev->data);
+
+                if ((dev->buffer_pos >= 0x05) &&
+                    !memcmp(&(dev->buffer[dev->buffer_pos - 0x05]), "@PJL ", 0x05)) {
+                    dev->pjl_command       = true;
                     dev->pjl_command_start = dev->buffer_pos - 0x05;
-                } else if (!dev->pjl_command && (dev->data == 0x1b))
+                } else if (dev->data == 0x1b)
                     /* The universal exit code is also valid in PJL. */
                     dev->pcl_escape = 1;
 
-                dev->buffer[dev->buffer_pos]   = 0;
                 return;
             } else if ((dev->data == 0x1b) || (dev->pcl_escape > 0)) {
                 if (process_escape(dev, 1))
@@ -432,12 +469,7 @@ process_data(ps_t *dev)
         }
     }
 
-    /* Flush the buffer if we have run to its end */
-    if (dev->buffer_pos == POSTSCRIPT_BUFFER_LENGTH - 1)
-        write_buffer(dev, false);
-
-    dev->buffer[dev->buffer_pos++] = dev->data;
-    dev->buffer[dev->buffer_pos]   = 0;
+    append_buffer(dev, dev->data);
 }
 
 static void
@@ -562,11 +594,9 @@ ps_init(const device_t *info)
     }
 
     /* Cache print folder path. */
-    memset(dev->printer_path, 0x00, sizeof(dev->printer_path));
-    path_append_filename(dev->printer_path, usr_path, "printer");
+    path_join(dev->printer_path, sizeof(dev->printer_path), usr_path, "printer");
     if (!plat_dir_check(dev->printer_path))
         plat_dir_create(dev->printer_path);
-    path_slash(dev->printer_path);
 
     timer_add(&dev->pulse_timer, pulse_timer, dev, 0);
     timer_add(&dev->timeout_timer, timeout_timer, dev, 0);
@@ -628,11 +658,9 @@ pcl_init(const device_t *info)
     }
 
     /* Cache print folder path. */
-    memset(dev->printer_path, 0x00, sizeof(dev->printer_path));
-    path_append_filename(dev->printer_path, usr_path, "printer");
+    path_join(dev->printer_path, sizeof(dev->printer_path), usr_path, "printer");
     if (!plat_dir_check(dev->printer_path))
         plat_dir_create(dev->printer_path);
-    path_slash(dev->printer_path);
 
     timer_add(&dev->pulse_timer, pulse_timer, dev, 0);
     timer_add(&dev->timeout_timer, timeout_timer, dev, 0);

@@ -91,7 +91,7 @@ svga_render_overscan_left(svga_t *svga)
         (svga->monitor->target_buffer->line[svga->displine + svga->y_add] == NULL))
         return;
 
-    if (svga->scrblank || (svga->hdisp <= 0))
+    if (SVGA_SCREEN_OFF(svga) || (svga->hdisp <= 0))
         return;
 
     uint32_t *line_ptr = svga->monitor->target_buffer->line[svga->displine + svga->y_add];
@@ -110,7 +110,7 @@ svga_render_overscan_right(svga_t *svga)
         (svga->monitor->target_buffer->line[svga->displine + svga->y_add] == NULL))
         return;
 
-    if (svga->scrblank || (svga->hdisp <= 0))
+    if (SVGA_SCREEN_OFF(svga) || (svga->hdisp <= 0))
         return;
 
     uint32_t *line_ptr = svga->monitor->target_buffer->line[svga->displine + svga->y_add];
@@ -1102,6 +1102,12 @@ svga_render_indexed_gfx(svga_t *svga, bool highres, bool combine8bits)
                 if (svga->packed_4bpp) {
                     uint32_t  p0;
                     uint32_t  p1;
+                    if (svga->packed_4bpp == 2) {
+                        const uint32_t left = c1;
+
+                        c1 = c0;
+                        c0 = left;
+                    }
                     if (svga->half_pixel) {
                         col                 &= 0xf0;
                         col                 |= (c0 >> 4) & 0xff;

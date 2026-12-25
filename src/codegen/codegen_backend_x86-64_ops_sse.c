@@ -377,7 +377,26 @@ host_x86_MOVD_XREG_REG(codeblock_t *block, int dst_reg, int src_reg)
 void
 host_x86_MOVQ_ABS_XREG(codeblock_t *block, void *p, int src_reg)
 {
-    sse_op_abs(block, 0x66, 0xd6, src_reg, p); /*MOVQ [p], src_reg*/
+    int64_t offset = (int64_t) (uintptr_t) p - ((int64_t) (uintptr_t) &cpu_state + 128);
+
+    if (src_reg & 8)
+        fatal("host_x86_MOVQ_ABS_REG reg & 8\n");
+    codegen_link_store(block, p, 8);
+
+    if (offset >= -128 && offset <= 127) {
+        codegen_alloc_bytes(block, 5);
+        codegen_addbyte4(block, 0x66, 0x0f, 0xd6, 0x45 | (src_reg << 3)); /*MOVQ offset[EBP], src_reg*/
+        codegen_addbyte(block, offset);
+    } else if (offset >= INT32_MIN && offset <= INT32_MAX) {
+        /* CPU state and temporaries can lie outside the short displacement. */
+        codegen_alloc_bytes(block, 8);
+        codegen_addbyte4(block, 0x66, 0x0f, 0xd6, 0x85 | (src_reg << 3));
+        codegen_addlong(block, (uint32_t) offset);
+    } else {
+        if ((uintptr_t) p >> 32)
+            fatal("host_x86_MOVQ_ABS_XREG - out of range %p\n", p);
+        emit_abs32(block, 0x66, 0, 0, 2, 0x0fd6, src_reg, (uint32_t) (uintptr_t) p, 0, 0);
+    }
 }
 void
 host_x86_MOVQ_ABS_REG_REG_SHIFT_XREG(codeblock_t *block, uint32_t addr, int src_reg_a, int src_reg_b, int shift, int src_reg)

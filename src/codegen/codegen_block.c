@@ -402,6 +402,8 @@ const uint8_t codegen_link_set_mtf[6][4] = {
 /*The least recently used entry of each order*/
 static const uint8_t link_set_lru[6] = { 2, 1, 2, 0, 1, 0 };
 
+codegen_link_slot_t codegen_link_targets[CODEGEN_LINK_TARGETS];
+
 uint16_t        codegen_link_site_set[BLOCK_SIZE * CODEGEN_LINK_SLOTS];
 static uint16_t link_set_free[CODEGEN_LINK_SETS];
 static int      link_set_free_nr;
@@ -410,6 +412,7 @@ static void
 link_sets_reset(void)
 {
     memset(codegen_link_site_set, 0, sizeof(codegen_link_site_set));
+    memset(codegen_link_targets, 0, sizeof(codegen_link_targets));
     link_set_free_nr = 0;
     for (int c = CODEGEN_LINK_SETS - 1; c > 0; c--)
         link_set_free[link_set_free_nr++] = c;
@@ -529,9 +532,15 @@ codegen_link_patch(codegen_link_slot_t *from, codeblock_t *block, uint32_t phys)
     const uint32_t       cr0_bits = cr0 & 0xc0000000;
     const uint32_t       page     = phys & ~0xfff;
     const uint16_t       npxc     = cpu_state.npxc & 0x0f00;
+    /*The two bits npxc decides are always the same, so status and npxc
+      together are never 0*/
+    const uint16_t       status   = (cpu_cur_status & ~CPU_STATUS_FPU_RC_NZ) | CPU_STATUS_FPU_PC24;
     uintptr_t           *xlat     = NULL;
     uintptr_t            xlat_val = 0;
     codegen_link_slot_t *slot;
+#    ifdef CODEGEN_BACKEND_HAS_LINK_SETS
+    bool                 other_target;
+#    endif
 
 #    if defined(__aarch64__) || defined(_M_ARM64)
     if (__atomic_load_n(&codegen_link_epoch[1], __ATOMIC_RELAXED)) {
@@ -569,12 +578,13 @@ codegen_link_patch(codegen_link_slot_t *from, codeblock_t *block, uint32_t phys)
        event checks. The block generation covers the target's compiled state;
        current CPU and translation guards still have to match the record. */
     if (slot->entry && slot->exit_pc == cpu_state.pc && slot->exit_cs == cs &&
-        slot->block == block && slot->gen == block->link_gen && slot->status == cpu_cur_status &&
+        slot->block == block && slot->gen == block->link_gen && slot->status == status &&
         slot->npxc == npxc && slot->cr0_bits == cr0_bits && slot->phys_page == page &&
         slot->rammask == rammask && slot->xlat == xlat && slot->xlat_val == xlat_val)
         return;
 #    ifdef CODEGEN_BACKEND_HAS_LINK_SETS
-    if (slot->entry && ((slot->exit_pc != cpu_state.pc) || (slot->exit_cs != cs)))
+    other_target = slot->entry && ((slot->exit_pc != cpu_state.pc) || (slot->exit_cs != cs));
+    if (other_target)
         link_set_keep(slot);
 #    endif
 
@@ -583,7 +593,7 @@ codegen_link_patch(codegen_link_slot_t *from, codeblock_t *block, uint32_t phys)
     slot->exit_cs    = cs;
     slot->block      = block;
     slot->gen        = block->link_gen;
-    slot->status     = cpu_cur_status;
+    slot->status     = status;
     slot->npxc       = npxc;
     slot->cr0_bits   = cr0_bits;
     slot->epoch      = 0;
@@ -600,6 +610,10 @@ codegen_link_patch(codegen_link_slot_t *from, codeblock_t *block, uint32_t phys)
     slot->page_mask  = block->page_mask;
     slot->dirty_mask = block->dirty_mask;
     slot->entry      = &block->data[BLOCK_START + CODEGEN_LINK_ENTRY_OFFSET];
+#    ifdef CODEGEN_BACKEND_HAS_LINK_SETS
+    if (other_target)
+        codegen_link_targets[CODEGEN_LINK_TARGET(virt)] = *slot;
+#    endif
 }
 #else
 const int codegen_has_block_link = 0;
