@@ -1649,7 +1649,7 @@ const device_t lpt_card_mca_device = {
 };
 
 const device_t lpt_port_device = {
-    .name          = "Parallel Port",
+    .name          = "Parallel port",
     .internal_name = "lpt",
     .flags         = 0,
     .local         = 0,
